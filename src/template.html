@@ -33,13 +33,7 @@
           <button type="button" class="side-nav-btn active" data-tab="todo">
             <span class="side-nav-left">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-              待办清单
-            </span>
-          </button>
-          <button type="button" class="side-nav-btn" data-tab="timeline">
-            <span class="side-nav-left">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-              时间轴归档
+              待办与日历
             </span>
           </button>
           <button type="button" class="side-nav-btn" data-tab="settings">
@@ -95,11 +89,47 @@
       </div>
     </header>
 
-    <!-- 视图 1：待办清单 -->
+    <!-- 视图 1：待办与日历融合主页 -->
     <main id="view-todo">
+      <div id="calendarCard" class="glass-card cal-card">
+        <div class="cal-head">
+          <div class="cal-nav-group">
+            <button id="calPrevBtn" type="button" class="cal-arrow-btn" aria-label="上一页">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+            </button>
+            <div id="calMonthTitle" class="cal-title">2026年 11月</div>
+            <button id="calNextBtn" type="button" class="cal-arrow-btn" aria-label="下一页">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
+            </button>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <button id="calTodayBtn" type="button" class="btn-soft cal-mini-btn">今天</button>
+            <button id="clearDateBtn" type="button" class="btn-soft cal-mini-btn active">全部事项</button>
+          </div>
+        </div>
+
+        <div class="cal-weekdays">
+          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+        </div>
+
+        <div id="calGrid" class="cal-grid"></div>
+
+        <div class="cal-footer-bar">
+          <div class="cal-legend-dots">
+            <span><i class="cal-dot ddl"></i>有DDL</span>
+            <span><i class="cal-dot create"></i>有新建</span>
+            <span><i class="cal-dot finish"></i>有完成</span>
+          </div>
+          <button id="calFoldBtn" type="button" class="cal-fold-btn" aria-label="收起或展开日历">
+            <span class="cal-handle-pill"></span>
+            <span id="calFoldLabel">下滑展开全月</span>
+          </button>
+        </div>
+      </div>
+
       <form id="composerForm" class="glass-card composer">
         <div class="composer-row">
-          <input id="newTaskInput" type="text" class="composer-input" placeholder="记下一件事（自动记录时间）..." autocomplete="off" />
+          <input id="newTaskInput" type="text" class="composer-input" placeholder="记下一件事（默认无时间限制）..." autocomplete="off" />
           <button type="submit" class="add-btn">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
             添加
@@ -107,16 +137,48 @@
         </div>
         <div class="composer-meta">
           <div id="composerCats" class="cat-pick-list"></div>
-          <div class="ddl-picker-wrap">
-            <label id="newDdlPill" class="ddl-pill" title="默认长期有效，点击可手动指定截止日期">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              <span id="newDdlText">默认长期 · 设DDL</span>
-              <input id="newDueInput" type="date" class="ddl-native-input" />
-            </label>
-            <button id="clearNewDdlBtn" type="button" class="ddl-clear-btn hidden" aria-label="恢复长期">×</button>
+          <div class="composer-tools-right">
+            <button id="repeatToggleBtn" type="button" class="ddl-pill" title="设置定期重复，创建时一次性生成全部周期事项">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+              <span id="repeatPillText">不重复</span>
+            </button>
+            <div class="ddl-picker-wrap">
+              <label id="newDdlPill" class="ddl-pill" title="默认无时间，点击可手动指定截止日期">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                <span id="newDdlText">无时间 · 设DDL</span>
+                <input id="newDueInput" type="date" class="ddl-native-input" />
+              </label>
+              <button id="clearNewDdlBtn" type="button" class="ddl-clear-btn hidden" aria-label="恢复无时间">×</button>
+            </div>
           </div>
         </div>
+        <div id="repeatConfigRow" class="repeat-config-row hidden">
+          <span class="repeat-cfg-lbl">定期重复：</span>
+          <select id="repeatFreqSelect" class="repeat-select">
+            <option value="none">不重复（单次事项）</option>
+            <option value="daily">每天重复</option>
+            <option value="weekly">每周重复</option>
+            <option value="monthly">每月重复</option>
+          </select>
+          <span id="repeatSpanWrap" class="repeat-span-wrap hidden">
+            <span>一次性生成</span>
+            <select id="repeatCountSelect" class="repeat-select">
+              <option value="3">共 3 期</option>
+              <option value="5">共 5 期</option>
+              <option value="7" selected>共 7 期</option>
+              <option value="12">共 12 期</option>
+              <option value="20">共 20 期</option>
+              <option value="30">共 30 期</option>
+            </select>
+            <span class="repeat-tip-txt">（从所设DDL或今日起算）</span>
+          </span>
+        </div>
       </form>
+
+      <div id="selectedDateBanner" class="glass-card date-banner hidden">
+        <span id="selectedDateText">当前筛选：2026-11-30</span>
+        <button id="exitDateFilterBtn" type="button" class="link-mini-btn">返回全部事项</button>
+      </div>
 
       <div class="filter-bar mobile-only-filter">
         <div id="filterCats" class="chips-scroll"></div>
@@ -136,44 +198,6 @@
 
       <div id="taskList" class="task-list"></div>
     </main>
-
-    <!-- 视图 2：历史时间轴归档 -->
-    <section id="view-timeline" class="hidden">
-      <div id="calendarCard" class="glass-card cal-card">
-        <div class="cal-head">
-          <div class="cal-nav-group">
-            <button id="calPrevBtn" type="button" class="cal-arrow-btn" aria-label="上个月">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
-            </button>
-            <div id="calMonthTitle" class="cal-title">2026年 11月</div>
-            <button id="calNextBtn" type="button" class="cal-arrow-btn" aria-label="下个月">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"></polyline></svg>
-            </button>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px">
-            <button id="calTodayBtn" type="button" class="btn-soft cal-mini-btn">今天</button>
-            <button id="clearDateBtn" type="button" class="btn-soft cal-mini-btn active">本月全部</button>
-          </div>
-        </div>
-
-        <div class="cal-weekdays">
-          <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
-        </div>
-
-        <div id="calGrid" class="cal-grid"></div>
-
-        <div class="cal-legend">
-          <div class="cal-legend-dots">
-            <span><i class="cal-dot ddl"></i>有待办DDL</span>
-            <span><i class="cal-dot create"></i>有新建</span>
-            <span><i class="cal-dot finish"></i>有完成</span>
-          </div>
-          <span id="calHintText" class="cal-hint">左右滑动切月 · 点日期筛选</span>
-        </div>
-      </div>
-
-      <div id="timelineContainer"></div>
-    </section>
 
     <!-- 视图 3：我的（数据统计 + 多端云同步 + 分类管理 + 本地备份） -->
     <section id="view-settings" class="hidden">
@@ -280,15 +304,11 @@
     </div>
   </div>
 
-  <!-- 底部紧凑悬浮栏 -->
+  <!-- 底部紧凑悬浮栏（双栏：待办清单 | 我的） -->
   <nav class="bottom-dock" aria-label="主导航">
     <button type="button" class="dock-tab active" data-tab="todo">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
       待办清单
-    </button>
-    <button type="button" class="dock-tab" data-tab="timeline">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-      时间轴
     </button>
     <button type="button" class="dock-tab" data-tab="settings">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -326,9 +346,9 @@
           <div class="modal-row-ctrl">
             <div id="dueFieldWrap" class="picker-wrap">
               <input id="editDueDate" type="date" class="text-field" />
-              <span class="picker-placeholder">长期有效（点击设 DDL）</span>
+              <span class="picker-placeholder">无时间（点击设 DDL）</span>
             </div>
-            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">设为长期</button>
+            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">设为无时间</button>
           </div>
         </div>
         <div class="modal-form-row">

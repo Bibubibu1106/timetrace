@@ -6,15 +6,19 @@
   let store = S.loadStore();
   let cfg = S.loadConfig();
 
-  let activeTab = 'todo';          // 'todo' | 'timeline' | 'settings'
+  let activeTab = 'todo';          // 'todo' | 'settings'
   let filterCat = 'all';           // 'all' | categoryId
   let filterStatus = 'all';        // 'all' | 'open' | 'done'
   let searchQuery = '';
   let newCatId = 'cat_work';
-  let newDueDate = '';             // '' (默认长期) or 'YYYY-MM-DD'
+  let newDueDate = '';             // '' (默认无时间) or 'YYYY-MM-DD'
+  let newRepeatFreq = 'none';      // 'none' | 'daily' | 'weekly' | 'monthly'
+  let newRepeatCount = 7;
   let pickedCatColor = S.PALETTE[0];
   const initNow = new Date();
-  let timelineDate = '';           // '' (全部日期) or 'YYYY-MM-DD'
+  let timelineDate = '';           // '' (全部事项) or 'YYYY-MM-DD'
+  let calCollapsed = true;         // true=周视图(上划收起只看本周), false=全月视图(下滑展开全月)
+  let calCursorDate = new Date(initNow.getFullYear(), initNow.getMonth(), initNow.getDate());
   let calYear = initNow.getFullYear();
   let calMonth = initNow.getMonth(); // 0-11
   let editingTaskId = null;
@@ -137,20 +141,75 @@
       clr.classList.remove('hidden');
     } else {
       pill.classList.remove('has-ddl');
-      txt.textContent = '默认长期 · 设DDL';
+      txt.textContent = '无时间 · 设DDL';
       clr.classList.add('hidden');
       if ($('newDueInput')) $('newDueInput').value = '';
     }
   }
 
+  function renderRepeatControls() {
+    const btn = $('repeatToggleBtn');
+    const txt = $('repeatPillText');
+    const spanWrap = $('repeatSpanWrap');
+    if (!btn || !txt) return;
+    const freqMap = { none: '不重复', daily: '每天', weekly: '每周', monthly: '每月' };
+    if (newRepeatFreq !== 'none') {
+      btn.classList.add('has-repeat');
+      txt.textContent = freqMap[newRepeatFreq] + ' · ' + newRepeatCount + '期';
+      if (spanWrap) spanWrap.classList.remove('hidden');
+    } else {
+      btn.classList.remove('has-repeat');
+      txt.textContent = '不重复';
+      if (spanWrap) spanWrap.classList.add('hidden');
+    }
+    if ($('repeatFreqSelect')) $('repeatFreqSelect').value = newRepeatFreq;
+    if ($('repeatCountSelect')) $('repeatCountSelect').value = String(newRepeatCount);
+  }
+
+  function stepRepeatDateKey(baseDateKey, freq, stepIndex) {
+    const parts = baseDateKey.split('-').map(Number);
+    const d = new Date(parts[0], parts[1] - 1, parts[2]);
+    if (freq === 'daily') {
+      d.setDate(d.getDate() + stepIndex);
+    } else if (freq === 'weekly') {
+      d.setDate(d.getDate() + stepIndex * 7);
+    } else if (freq === 'monthly') {
+      const targetMonth = d.getMonth() + stepIndex;
+      const origDay = parts[2];
+      const tmp = new Date(parts[0], targetMonth, 1);
+      const maxDay = new Date(tmp.getFullYear(), tmp.getMonth() + 1, 0).getDate();
+      d.setFullYear(tmp.getFullYear(), tmp.getMonth(), Math.min(origDay, maxDay));
+    }
+    return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  }
+
+  function taskMatchesDate(t, dKey) {
+    if (!dKey) return true;
+    if (t.dueDate === dKey) return true;
+    if (t.createdAt && S.formatDateKey(t.createdAt) === dKey) return true;
+    if (t.completedAt && S.formatDateKey(t.completedAt) === dKey) return true;
+    return false;
+  }
+
   function renderTaskList() {
     let list = activeTasks();
+    if (timelineDate) {
+      list = list.filter((t) => taskMatchesDate(t, timelineDate));
+    }
     if (filterCat !== 'all') list = list.filter((t) => t.categoryId === filterCat);
     if (filterStatus === 'open') list = list.filter((t) => !t.completedAt);
     if (filterStatus === 'done') list = list.filter((t) => !!t.completedAt);
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       list = list.filter((t) => (t.title || '').toLowerCase().includes(q) || (t.note || '').toLowerCase().includes(q));
+    }
+
+    const banner = $('selectedDateBanner');
+    if (banner) {
+      banner.classList.toggle('hidden', !timelineDate);
+      if (timelineDate) {
+        $('selectedDateText').textContent = `日历筛选：${timelineDate}（共 ${list.length} 项新建/DDL/完成）`;
+      }
     }
 
     list.sort((a, b) => {
@@ -210,6 +269,7 @@
             ${t.note ? `<div class="task-note">${esc(t.note)}</div>` : ''}
             <div class="time-meta-row">
               <span class="meta-badge badge-cat"><span class="cat-dot" style="background:${esc(cat.color)}"></span>${esc(cat.name)}</span>
+              ${t.repeatTag ? `<span class="meta-badge badge-created">${esc(t.repeatTag)}</span>` : ''}
               ${ddlBadge}
               <span class="meta-badge badge-created">创建 ${esc(S.formatShortTime(t.createdAt))}</span>
               ${(!done && !t.dueDate && waitDays >= 1) ? `<span class="meta-badge badge-cat">已记下 ${waitDays}天</span>` : ''}
@@ -224,30 +284,63 @@
 
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
-  function renderCalendar(dayMap, todayKey) {
-    $('calMonthTitle').textContent = calYear + '年 ' + pad2(calMonth + 1) + '月';
-    $('clearDateBtn').classList.toggle('active', !timelineDate);
-    $('calHintText').textContent = timelineDate ? ('当前筛选：' + timelineDate + '（再点取消）') : '左右滑动切月 · 点日期筛选';
+  function buildDayMap() {
+    const dayMap = new Map();
+    const ensureDay = (k) => {
+      if (!dayMap.has(k)) dayMap.set(k, { ddl: 0, create: 0, finish: 0 });
+      return dayMap.get(k);
+    };
+    activeTasks().forEach((t) => {
+      if (t.createdAt) ensureDay(S.formatDateKey(t.createdAt)).create++;
+      if (t.completedAt) ensureDay(S.formatDateKey(t.completedAt)).finish++;
+      if (t.dueDate && !t.completedAt) ensureDay(t.dueDate).ddl++;
+    });
+    return dayMap;
+  }
 
-    const firstDay = new Date(calYear, calMonth, 1);
-    const startOffset = (firstDay.getDay() + 6) % 7; // 周一为首列 (0..6)
-    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
-    const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+  function renderCalendar() {
+    const dayMap = buildDayMap();
+    const todayKey = S.formatDateKey(Date.now());
+    $('clearDateBtn').classList.toggle('active', !timelineDate);
+    if ($('calFoldLabel')) {
+      $('calFoldLabel').textContent = calCollapsed ? '下滑展开全月' : '上划收起本周';
+    }
+
+    let cells = [];
+    if (calCollapsed) {
+      const ref = new Date(calCursorDate.getFullYear(), calCursorDate.getMonth(), calCursorDate.getDate());
+      const dow = (ref.getDay() + 6) % 7; // 周一为 0
+      const monday = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - dow);
+      const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
+      $('calMonthTitle').textContent = `${monday.getFullYear()}年 ${pad2(monday.getMonth() + 1)}.${pad2(monday.getDate())} - ${pad2(sunday.getMonth() + 1)}.${pad2(sunday.getDate())}`;
+      for (let i = 0; i < 7; i++) {
+        cells.push(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+      }
+    } else {
+      $('calMonthTitle').textContent = calYear + '年 ' + pad2(calMonth + 1) + '月';
+      const firstDay = new Date(calYear, calMonth, 1);
+      const startOffset = (firstDay.getDay() + 6) % 7;
+      const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+      const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+      for (let i = 0; i < totalCells; i++) {
+        cells.push(new Date(calYear, calMonth, 1 - startOffset + i));
+      }
+    }
 
     let cellsHtml = '';
-    for (let i = 0; i < totalCells; i++) {
-      const cellDate = new Date(calYear, calMonth, 1 - startOffset + i);
+    for (let i = 0; i < cells.length; i++) {
+      const cellDate = cells[i];
       const y = cellDate.getFullYear();
       const m = cellDate.getMonth();
       const d = cellDate.getDate();
       const dKey = y + '-' + pad2(m + 1) + '-' + pad2(d);
-      const isOther = m !== calMonth;
+      const isOther = !calCollapsed && (m !== calMonth);
       const info = dayMap.get(dKey);
       const hasData = !!(info && (info.ddl || info.create || info.finish));
 
       let dots = '';
       if (info) {
-        if (info.ddl > 0) dots += '<i class="cal-dot ddl" title="有待办DDL截止"></i>';
+        if (info.ddl > 0) dots += '<i class="cal-dot ddl" title="有待办DDL"></i>';
         if (info.create > 0) dots += '<i class="cal-dot create" title="有新建记录"></i>';
         if (info.finish > 0) dots += '<i class="cal-dot finish" title="有完成记录"></i>';
       }
@@ -260,7 +353,7 @@
         dKey === timelineDate ? 'selected' : ''
       ].filter(Boolean).join(' ');
 
-      cellsHtml += `<button type="button" class="${cls}" data-cal-date="${dKey}" data-cal-y="${y}" data-cal-m="${m}">
+      cellsHtml += `<button type="button" class="${cls}" data-cal-date="${dKey}" data-cal-y="${y}" data-cal-m="${m}" data-cal-d="${d}">
         <span class="cal-day-num">${d}</span>
         <span class="cal-dots">${dots}</span>
       </button>`;
@@ -268,110 +361,36 @@
     $('calGrid').innerHTML = cellsHtml;
   }
 
-  function shiftMonth(delta) {
+  function shiftCalendarPage(delta) {
     const grid = $('calGrid');
     if (grid) {
       grid.style.transform = delta > 0 ? 'translateX(-14px)' : 'translateX(14px)';
       grid.style.opacity = '0.45';
       setTimeout(() => { grid.style.transform = ''; grid.style.opacity = '1'; }, 150);
     }
-    const next = new Date(calYear, calMonth + delta, 1);
-    calYear = next.getFullYear();
-    calMonth = next.getMonth();
-    renderTimeline();
+    if (calCollapsed) {
+      calCursorDate = new Date(calCursorDate.getFullYear(), calCursorDate.getMonth(), calCursorDate.getDate() + delta * 7);
+      calYear = calCursorDate.getFullYear();
+      calMonth = calCursorDate.getMonth();
+    } else {
+      const next = new Date(calYear, calMonth + delta, 1);
+      calYear = next.getFullYear();
+      calMonth = next.getMonth();
+      calCursorDate = new Date(calYear, calMonth, Math.min(calCursorDate.getDate(), new Date(calYear, calMonth + 1, 0).getDate()));
+    }
+    renderCalendar();
   }
 
-  function renderTimeline() {
-    const tasks = activeTasks();
-    const todayKey = S.formatDateKey(Date.now());
-    const monthPrefix = calYear + '-' + pad2(calMonth + 1) + '-';
-
-    const events = [];
-    const dayMap = new Map();
-    const ensureDay = (k) => {
-      if (!dayMap.has(k)) dayMap.set(k, { ddl: 0, create: 0, finish: 0 });
-      return dayMap.get(k);
-    };
-
-    tasks.forEach((t) => {
-      if (t.createdAt) {
-        const ck = S.formatDateKey(t.createdAt);
-        events.push({ ts: t.createdAt, type: 'create', task: t, dateKey: ck });
-        ensureDay(ck).create++;
-      }
-      if (t.completedAt) {
-        const fk = S.formatDateKey(t.completedAt);
-        events.push({ ts: t.completedAt, type: 'finish', task: t, dateKey: fk });
-        ensureDay(fk).finish++;
-      }
-      if (t.dueDate) {
-        const dueEndTs = new Date(t.dueDate.replace(/-/g, '/') + ' 23:59:00').getTime();
-        events.push({ ts: dueEndTs, type: 'ddl', task: t, dateKey: t.dueDate });
-        if (!t.completedAt) ensureDay(t.dueDate).ddl++;
-      }
-    });
-
-    renderCalendar(dayMap, todayKey);
-
-    const filtered = timelineDate
-      ? events.filter((e) => e.dateKey === timelineDate)
-      : events.filter((e) => e.dateKey.startsWith(monthPrefix));
-    filtered.sort((a, b) => b.ts - a.ts);
-
-    const container = $('timelineContainer');
-    if (!filtered.length) {
-      const emptyMsg = timelineDate
-        ? (timelineDate + ' 当天暂无创建或完成记录')
-        : (calYear + '年' + (calMonth + 1) + '月暂无记录，可左右滑动切换其他月份');
-      container.innerHTML = `<div class="glass-card empty-box"><p>${esc(emptyMsg)}</p></div>`;
-      return;
+  function setCalendarCollapsed(collapsed) {
+    if (calCollapsed === collapsed) return;
+    calCollapsed = collapsed;
+    const grid = $('calGrid');
+    if (grid) {
+      grid.style.transform = collapsed ? 'translateY(-8px)' : 'translateY(8px)';
+      grid.style.opacity = '0.5';
+      setTimeout(() => { grid.style.transform = ''; grid.style.opacity = '1'; }, 150);
     }
-
-    const groups = new Map();
-    filtered.forEach((ev) => {
-      if (!groups.has(ev.dateKey)) groups.set(ev.dateKey, []);
-      groups.get(ev.dateKey).push(ev);
-    });
-
-    const weekNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-    let html = '';
-    groups.forEach((evList, dKey) => {
-      const dObj = new Date(dKey.replace(/-/g, '/') + ' 00:00:00');
-      const wk = weekNames[dObj.getDay()] || '';
-      const createCnt = evList.filter((e) => e.type === 'create').length;
-      const finishCnt = evList.filter((e) => e.type === 'finish').length;
-      const ddlCnt = evList.filter((e) => e.type === 'ddl' && !e.task.completedAt).length;
-      const tagLabel = dKey === todayKey ? dKey + ' · 今天 (' + wk + ')' : dKey + ' (' + wk + ')';
-      const rightSummary = (ddlCnt ? ('DDL ' + ddlCnt + ' · ') : '') + '新建 ' + createCnt + ' · 完成 ' + finishCnt;
-
-      html += `<div class="day-group">
-        <div class="day-header">
-          <span>${esc(tagLabel)}</span>
-          <span>${esc(rightSummary)}</span>
-        </div>
-        <div class="glass-card timeline-card">
-          ${evList.map((ev) => {
-            const cat = getCat(ev.task.categoryId);
-            const dur = ev.type === 'finish' ? S.formatDuration(ev.task.createdAt, ev.task.completedAt) : '';
-            const timeLabel = ev.type === 'ddl' ? '全天' : S.formatClock(ev.ts);
-            const typeText = ev.type === 'finish' ? '完成' : (ev.type === 'ddl' ? 'DDL' : '创建');
-            return `<div class="tl-row" data-task-id="${esc(ev.task.id)}">
-              <div class="tl-time">${esc(timeLabel)}</div>
-              <span class="tl-tag ${ev.type}">${typeText}</span>
-              <div style="flex:1;min-width:0">
-                <div style="font-size:14px;font-weight:550;word-break:break-word">${esc(ev.task.title)}</div>
-                <div class="time-meta-row" style="margin-top:4px">
-                  <span class="meta-badge badge-cat"><span class="cat-dot" style="background:${esc(cat.color)}"></span>${esc(cat.name)}</span>
-                  ${ev.type === 'ddl' ? `<span class="meta-badge ${ev.task.completedAt ? 'badge-completed' : 'badge-ddl-soon'}">${ev.task.completedAt ? '已完成' : '待完成'}</span>` : ''}
-                  ${dur ? `<span class="meta-badge badge-duration">时隔 ${esc(dur)}</span>` : ''}
-                </div>
-              </div>
-            </div>`;
-          }).join('')}
-        </div>
-      </div>`;
-    });
-    container.innerHTML = html;
+    renderCalendar();
   }
 
   function renderSettings() {
@@ -493,9 +512,10 @@
   }
 
   function switchTab(tab) {
+    if (tab === 'timeline') tab = 'todo';
     activeTab = tab;
-    ['todo', 'timeline', 'settings'].forEach((k) => {
-      $('view-' + k).classList.toggle('hidden', k !== tab);
+    ['todo', 'settings'].forEach((k) => {
+      if ($('view-' + k)) $('view-' + k).classList.toggle('hidden', k !== tab);
       document.querySelectorAll(`[data-tab="${k}"]`).forEach((btn) => btn.classList.toggle('active', k === tab));
     });
     renderAll();
@@ -525,7 +545,10 @@
     syncModalPickerState();
 
     let lines = `<div class="detail-line"><span class="detail-k">创建记录</span><span class="detail-v">${esc(S.formatFullTime(t.createdAt))}</span></div>`;
-    lines += `<div class="detail-line"><span class="detail-k">截止期限</span><span class="detail-v">${t.dueDate ? ('DDL ' + esc(t.dueDate)) : '长期有效'}</span></div>`;
+    lines += `<div class="detail-line"><span class="detail-k">截止期限</span><span class="detail-v">${t.dueDate ? ('DDL ' + esc(t.dueDate)) : '无时间'}</span></div>`;
+    if (t.repeatTag) {
+      lines += `<div class="detail-line"><span class="detail-k">周期标记</span><span class="detail-v">${esc(t.repeatTag)}</span></div>`;
+    }
     if (t.completedAt) {
       lines += `<div class="detail-line"><span class="detail-k">完成记录</span><span class="detail-v">${esc(S.formatFullTime(t.completedAt))}（时隔 ${esc(S.formatDuration(t.createdAt, t.completedAt))}）</span></div>`;
     }
@@ -546,9 +569,10 @@
     if ($('sideBrandSub')) $('sideBrandSub').textContent = subText;
     renderComposerCats();
     renderNewDdlPill();
+    renderRepeatControls();
     renderFilterCats();
+    renderCalendar();
     renderTaskList();
-    if (activeTab === 'timeline') renderTimeline();
     if (activeTab === 'settings') renderSettings();
   }
 
@@ -565,7 +589,31 @@
     }
     renderAll();
 
-    // 新建栏 DDL 选择与恢复长期
+    // 1. 软键盘弹起时自动隐藏底部胶囊栏，绝不随键盘上移遮挡输入视线
+    const isTextInputEl = (el) => {
+      if (!el || !el.tagName) return false;
+      if (el.tagName === 'TEXTAREA') return true;
+      if (el.tagName !== 'INPUT') return false;
+      const tp = (el.type || 'text').toLowerCase();
+      return ['text', 'search', 'password', 'url', 'tel', 'email', 'number'].includes(tp);
+    };
+    document.addEventListener('focusin', (e) => {
+      if (isTextInputEl(e.target)) document.body.classList.add('kb-open');
+    });
+    document.addEventListener('focusout', () => {
+      setTimeout(() => {
+        if (!isTextInputEl(document.activeElement)) document.body.classList.remove('kb-open');
+      }, 100);
+    });
+    if (window.visualViewport) {
+      const baseH = window.visualViewport.height;
+      window.visualViewport.addEventListener('resize', () => {
+        const shrunk = (baseH - window.visualViewport.height) > 110;
+        document.body.classList.toggle('kb-open', shrunk || isTextInputEl(document.activeElement));
+      });
+    }
+
+    // 2. 新建栏 DDL 与定期重复控制
     $('newDueInput').addEventListener('change', (e) => {
       newDueDate = e.target.value || '';
       renderNewDdlPill();
@@ -581,28 +629,75 @@
       renderNewDdlPill();
     });
 
-    // 添加事项
+    $('repeatToggleBtn').addEventListener('click', () => {
+      const row = $('repeatConfigRow');
+      const willOpen = row.classList.contains('hidden');
+      row.classList.toggle('hidden', !willOpen);
+      if (willOpen && newRepeatFreq === 'none') {
+        newRepeatFreq = 'weekly';
+        renderRepeatControls();
+      }
+    });
+    $('repeatFreqSelect').addEventListener('change', (e) => {
+      newRepeatFreq = e.target.value || 'none';
+      renderRepeatControls();
+    });
+    $('repeatCountSelect').addEventListener('change', (e) => {
+      newRepeatCount = Math.max(1, parseInt(e.target.value, 10) || 7);
+      renderRepeatControls();
+    });
+
+    // 3. 添加事项（支持默认无时间、可选 DDL、或在创建之初一次性生成全部定期重复事项）
     $('composerForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const title = $('newTaskInput').value.trim();
       if (!title) return;
       const now = Date.now();
-      store.tasks.unshift({
-        id: S.uid('task'),
-        title,
-        note: '',
-        categoryId: newCatId,
-        dueDate: newDueDate || null,
-        createdAt: now,
-        completedAt: null,
-        updatedAt: now,
-        deletedAt: null
-      });
+      const freqLabelMap = { daily: '每天', weekly: '每周', monthly: '每月' };
+
+      if (newRepeatFreq !== 'none' && newRepeatCount > 1) {
+        const startKey = newDueDate || S.formatDateKey(now);
+        const seriesId = S.uid('rep');
+        for (let i = newRepeatCount - 1; i >= 0; i--) {
+          const itemDue = stepRepeatDateKey(startKey, newRepeatFreq, i);
+          store.tasks.unshift({
+            id: S.uid('task'),
+            title,
+            note: '',
+            categoryId: newCatId,
+            dueDate: itemDue,
+            repeatSeriesId: seriesId,
+            repeatTag: `${freqLabelMap[newRepeatFreq]} (${i + 1}/${newRepeatCount})`,
+            createdAt: now,
+            completedAt: null,
+            updatedAt: now + i,
+            deletedAt: null
+          });
+        }
+        showToast(`已一次性生成 ${newRepeatCount} 期「${freqLabelMap[newRepeatFreq]}」待办`);
+      } else {
+        store.tasks.unshift({
+          id: S.uid('task'),
+          title,
+          note: '',
+          categoryId: newCatId,
+          dueDate: newDueDate || null,
+          repeatSeriesId: null,
+          repeatTag: newRepeatFreq !== 'none' ? `${freqLabelMap[newRepeatFreq]} (1/1)` : null,
+          createdAt: now,
+          completedAt: null,
+          updatedAt: now,
+          deletedAt: null
+        });
+        showToast('已记下事项 · ' + (newDueDate ? ('DDL ' + newDueDate) : '无时间限制'));
+      }
+
       $('newTaskInput').value = '';
       newDueDate = '';
+      newRepeatFreq = 'none';
+      $('repeatConfigRow').classList.add('hidden');
       S.saveStore(store);
       renderAll();
-      showToast('已记录创建时间 ' + S.formatClock(now));
       scheduleAutoSync();
     });
 
@@ -781,8 +876,10 @@
         const dk = calBtn.dataset.calDate;
         calYear = Number(calBtn.dataset.calY);
         calMonth = Number(calBtn.dataset.calM);
+        calCursorDate = new Date(calYear, calMonth, Number(calBtn.dataset.calD || 1));
         timelineDate = (timelineDate === dk) ? '' : dk;
-        renderTimeline();
+        renderCalendar();
+        renderTaskList();
         return;
       }
 
@@ -853,18 +950,27 @@
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); switchTab('todo'); $('newTaskInput').focus(); }
       if (e.key === '/') { e.preventDefault(); switchTab('todo'); $('searchInput').focus(); }
     });
-    $('calPrevBtn').addEventListener('click', () => shiftMonth(-1));
-    $('calNextBtn').addEventListener('click', () => shiftMonth(1));
+    $('calPrevBtn').addEventListener('click', () => shiftCalendarPage(-1));
+    $('calNextBtn').addEventListener('click', () => shiftCalendarPage(1));
     $('calTodayBtn').addEventListener('click', () => {
       const n = new Date();
       calYear = n.getFullYear();
       calMonth = n.getMonth();
+      calCursorDate = new Date(n.getFullYear(), n.getMonth(), n.getDate());
       timelineDate = S.formatDateKey(Date.now());
-      renderTimeline();
+      renderCalendar();
+      renderTaskList();
     });
-    $('clearDateBtn').addEventListener('click', () => { timelineDate = ''; renderTimeline(); });
+    const clearDateFilter = () => {
+      timelineDate = '';
+      renderCalendar();
+      renderTaskList();
+    };
+    $('clearDateBtn').addEventListener('click', clearDateFilter);
+    if ($('exitDateFilterBtn')) $('exitDateFilterBtn').addEventListener('click', clearDateFilter);
+    if ($('calFoldBtn')) $('calFoldBtn').addEventListener('click', () => setCalendarCollapsed(!calCollapsed));
 
-    // 日历卡片支持手机/平板左右滑动与电脑触控板拖拽切月
+    // 日历卡片手势：上划收起只看本周、下滑展开全月；左右滑动切换上/下周或上/下月
     let swipeX = null, swipeY = null;
     const calCard = $('calendarCard');
     calCard.addEventListener('touchstart', (e) => {
@@ -875,17 +981,24 @@
       const dx = e.changedTouches[0].clientX - swipeX;
       const dy = e.changedTouches[0].clientY - swipeY;
       swipeX = null; swipeY = null;
-      if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.2) {
-        shiftMonth(dx < 0 ? 1 : -1);
+      if (Math.abs(dy) > 28 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+        setCalendarCollapsed(dy < 0);
+      } else if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+        shiftCalendarPage(dx < 0 ? 1 : -1);
       }
     }, { passive: true });
-    let mouseDragX = null;
-    calCard.addEventListener('mousedown', (e) => { mouseDragX = e.clientX; });
+    let mouseDragX = null, mouseDragY = null;
+    calCard.addEventListener('mousedown', (e) => { mouseDragX = e.clientX; mouseDragY = e.clientY; });
     calCard.addEventListener('mouseup', (e) => {
       if (mouseDragX === null) return;
       const dx = e.clientX - mouseDragX;
-      mouseDragX = null;
-      if (Math.abs(dx) > 55) shiftMonth(dx < 0 ? 1 : -1);
+      const dy = e.clientY - mouseDragY;
+      mouseDragX = null; mouseDragY = null;
+      if (Math.abs(dy) > 32 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+        setCalendarCollapsed(dy < 0);
+      } else if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+        shiftCalendarPage(dx < 0 ? 1 : -1);
+      }
     });
 
     // 弹窗保存与删除

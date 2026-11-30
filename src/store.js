@@ -21,7 +21,7 @@ window.TimeTraceStore = (function () {
       {
         id: 't_welcome_1',
         title: '看朋友安利的电影《星际穿越》',
-        note: '默认长期有效，不催促；哪天有空去看了再打勾，也可在上方手动设 DDL。',
+        note: '默认无时间限制，不催促；也可在上方点「不重复」一次性生成定期重复事项，或手动设 DDL。',
         categoryId: 'cat_idea',
         dueDate: null,
         createdAt: now - 5 * 86400000 - 3 * 3600000,

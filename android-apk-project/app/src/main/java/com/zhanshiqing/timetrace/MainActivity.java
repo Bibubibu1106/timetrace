@@ -47,7 +47,10 @@ public class MainActivity extends Activity {
                 float density = getResources().getDisplayMetrics().density;
                 if (density <= 0f) density = 1f;
                 insetTopDp = Math.round(insets.getSystemWindowInsetTop() / density);
-                insetBotDp = Math.round(insets.getSystemWindowInsetBottom() / density);
+                int rawBotDp = Math.round(insets.getSystemWindowInsetBottom() / density);
+                if (rawBotDp <= 64) {
+                    insetBotDp = rawBotDp;
+                }
                 injectSafeInsets();
                 return insets;
             }
