@@ -99,7 +99,38 @@
     }[ch]));
   }
 
+  function getUnsavedTasksCount() {
+    const savedAt = Math.max(Number(cfg.lastSyncAt) || 0, Number(cfg.lastBackupAt) || 0);
+    const userTasks = activeTasks().filter((t) => !String(t.id || '').startsWith('t_welcome_'));
+    if (!userTasks.length) return 0;
+    if (!savedAt) return userTasks.length;
+    return userTasks.filter((t) => (Number(t.updatedAt) || 0) > savedAt).length;
+  }
+
+  function refreshGuardBadge() {
+    if (isSyncing) return;
+    const isBound = (cfg.mode === 'gitee' && cfg.giteeToken && cfg.gistId) || (cfg.mode === 'server' && cfg.serverUrl);
+    const unsaved = getUnsavedTasksCount();
+    if (unsaved > 0) {
+      updateSyncBadge('warn', isBound ? `待同步(${unsaved})` : `未备份(${unsaved})`);
+    } else if (isBound) {
+      updateSyncBadge('ok', cfg.lastSyncAt ? '已同步' : '已绑定');
+    } else {
+      updateSyncBadge('', cfg.lastBackupAt ? '已本地备份' : '本地模式');
+    }
+  }
+
+  function checkUnsavedOnExit() {
+    const unsaved = getUnsavedTasksCount();
+    if (unsaved > 0) {
+      triggerSync(true);
+      return 'unsaved:' + unsaved;
+    }
+    return 'none';
+  }
+
   function scheduleAutoSync() {
+    refreshGuardBadge();
     const ready = (cfg.mode === 'gitee' && cfg.giteeToken && cfg.gistId) ||
                   (cfg.mode === 'server' && cfg.serverUrl);
     if (!ready) return;
@@ -837,10 +868,11 @@
     renderFilterCats();
     renderCalendar();
     renderTaskList();
+    refreshGuardBadge();
     if (activeTab === 'settings') renderSettings();
   }
 
-  window.TimeTraceApp = { triggerSync, switchTab, showToast, openAddModal, closeAddModal, openClockPicker, closeClockPicker, openTaskModal, closeTaskModal, renderAll, getState: () => ({ store, cfg }) };
+  window.TimeTraceApp = { triggerSync, switchTab, showToast, openAddModal, closeAddModal, openClockPicker, closeClockPicker, openTaskModal, closeTaskModal, checkUnsavedOnExit, renderAll, getState: () => ({ store, cfg }) };
 
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
@@ -1663,6 +1695,9 @@
     $('exportJsonBtn').addEventListener('click', () => {
       const fn = '时光待办备份_' + S.formatDateKey(Date.now()) + '.json';
       const where = Sync.exportFile(fn, JSON.stringify(store, null, 2), 'application/json;charset=utf-8');
+      cfg.lastBackupAt = Date.now();
+      S.saveConfig(cfg);
+      refreshGuardBadge();
       showToast(where === 'android_downloads' ? ('已保存至手机 Download/' + fn) : '备份文件已导出');
     });
     $('exportCsvBtn').addEventListener('click', () => {
@@ -1680,6 +1715,9 @@
       const csv = '\uFEFF' + rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
       const fn = '时光待办清单_' + S.formatDateKey(Date.now()) + '.csv';
       const where = Sync.exportFile(fn, csv, 'text/csv;charset=utf-8');
+      cfg.lastBackupAt = Date.now();
+      S.saveConfig(cfg);
+      refreshGuardBadge();
       showToast(where === 'android_downloads' ? ('表格已保存至 Download/' + fn) : 'CSV 表格已导出');
     });
     $('importJsonBtn').addEventListener('click', () => $('importFileInput').click());
@@ -1703,7 +1741,18 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') triggerSync(true);
+      if (document.visibilityState === 'visible') {
+        triggerSync(true);
+      } else if (getUnsavedTasksCount() > 0) {
+        triggerSync(true);
+      }
+    });
+    window.addEventListener('beforeunload', (e) => {
+      if (getUnsavedTasksCount() > 0) {
+        triggerSync(true);
+        e.preventDefault();
+        e.returnValue = '检测到尚未云同步或备份的事项，确定离开吗？';
+      }
     });
   });
 })();

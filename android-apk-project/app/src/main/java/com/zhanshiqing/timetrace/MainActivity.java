@@ -1,8 +1,10 @@
 package com.zhanshiqing.timetrace;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.ContentValues;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -153,11 +155,17 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (webView != null) {
             webView.evaluateJavascript(
-                "(function(){var c=document.getElementById('clockModal');if(c&&c.classList.contains('open')){window.TimeTraceApp.closeClockPicker();return 'closed';}var m=document.getElementById('taskModal');if(m&&m.classList.contains('open')){window.TimeTraceApp.closeTaskModal();return 'closed';}var a=document.getElementById('view-add');if(a&&!a.classList.contains('hidden')){window.TimeTraceApp.switchTab('todo');return 'closed';}return 'none';})()",
+                "(function(){var c=document.getElementById('clockModal');if(c&&c.classList.contains('open')){window.TimeTraceApp.closeClockPicker();return 'closed';}var m=document.getElementById('taskModal');if(m&&m.classList.contains('open')){window.TimeTraceApp.closeTaskModal();return 'closed';}var a=document.getElementById('view-add');if(a&&!a.classList.contains('hidden')){window.TimeTraceApp.switchTab('todo');return 'closed';}return window.TimeTraceApp.checkUnsavedOnExit ? window.TimeTraceApp.checkUnsavedOnExit() : 'none';})()",
                 new ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String value) {
-                        if (!"\"closed\"".equals(value)) {
+                        if ("\"closed\"".equals(value)) {
+                            return;
+                        }
+                        if (value != null && value.startsWith("\"unsaved:")) {
+                            String cnt = value.replace("\"", "").substring(8);
+                            showUnsavedExitDialog(cnt);
+                        } else {
                             MainActivity.super.onBackPressed();
                         }
                     }
@@ -166,6 +174,27 @@ public class MainActivity extends Activity {
         } else {
             super.onBackPressed();
         }
+    }
+
+    private void showUnsavedExitDialog(String countStr) {
+        new AlertDialog.Builder(this)
+            .setTitle("⚠️ 内容尚未云保存或备份")
+            .setMessage("检测到你有 " + countStr + " 项事项尚未云同步或导出本地备份。\n\n若卸载应用或清理手机数据，未备份的内容将会丢失。建议先前往「我的」页面同步或导出备份！")
+            .setPositiveButton("去同步 / 备份", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    if (webView != null) {
+                        webView.evaluateJavascript("window.TimeTraceApp.switchTab('settings');", null);
+                    }
+                }
+            })
+            .setNegativeButton("仍要退出", new DialogInterface.OnClickListener() {
+                @Override
+                public void onClick(DialogInterface dialog, int which) {
+                    MainActivity.super.onBackPressed();
+                }
+            })
+            .show();
     }
 
     public class AndroidBridge {

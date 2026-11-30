@@ -146,6 +146,7 @@ body::before {
 }
 .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
 .sync-dot.ok { background: #36a88a; box-shadow: 0 0 0 3px rgba(54, 168, 138, 0.16); }
+.sync-dot.warn { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22); }
 .sync-dot.busy { background: var(--primary); animation: pulse 1s infinite; }
 .sync-dot.err { background: var(--danger); }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
