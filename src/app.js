@@ -1418,8 +1418,9 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
-        if ($('addModal') && $('addModal').classList.contains('open')) { closeAddModal(); return; }
+        if ($('clockModal') && $('clockModal').classList.contains('open')) { closeClockPicker(); return; }
         if ($('taskModal') && $('taskModal').classList.contains('open')) { closeTaskModal(); return; }
+        if (activeTab === 'add') { switchTab('todo'); return; }
       }
       const tag = (document.activeElement && document.activeElement.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
