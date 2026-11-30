@@ -33,7 +33,13 @@
           <button type="button" class="side-nav-btn active" data-tab="todo">
             <span class="side-nav-left">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-              待办与日历
+              待办日程
+            </span>
+          </button>
+          <button type="button" class="side-nav-btn" data-tab="add">
+            <span class="side-nav-left">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              添加新事项
             </span>
           </button>
           <button type="button" class="side-nav-btn" data-tab="settings">
@@ -103,8 +109,8 @@
             </button>
           </div>
           <div style="display:flex;align-items:center;gap:6px">
-            <button id="calTodayBtn" type="button" class="btn-soft cal-mini-btn">今天</button>
-            <button id="clearDateBtn" type="button" class="btn-soft cal-mini-btn active">全部事项</button>
+            <button id="calTodayBtn" type="button" class="btn-soft cal-mini-btn active">今天</button>
+            <button id="clearDateBtn" type="button" class="btn-soft cal-mini-btn">全部事项</button>
           </div>
         </div>
 
@@ -127,54 +133,6 @@
         </div>
       </div>
 
-      <form id="composerForm" class="glass-card composer">
-        <div class="composer-row">
-          <input id="newTaskInput" type="text" class="composer-input" placeholder="记下一件事（默认无时间限制）..." autocomplete="off" />
-          <button type="submit" class="add-btn">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            添加
-          </button>
-        </div>
-        <div class="composer-meta">
-          <div id="composerCats" class="cat-pick-list"></div>
-          <div class="composer-tools-right">
-            <button id="repeatToggleBtn" type="button" class="ddl-pill" title="设置定期重复，创建时一次性生成全部周期事项">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-              <span id="repeatPillText">不重复</span>
-            </button>
-            <div class="ddl-picker-wrap">
-              <label id="newDdlPill" class="ddl-pill" title="默认无时间，点击可手动指定截止日期">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                <span id="newDdlText">无时间 · 设DDL</span>
-                <input id="newDueInput" type="date" class="ddl-native-input" />
-              </label>
-              <button id="clearNewDdlBtn" type="button" class="ddl-clear-btn hidden" aria-label="恢复无时间">×</button>
-            </div>
-          </div>
-        </div>
-        <div id="repeatConfigRow" class="repeat-config-row hidden">
-          <span class="repeat-cfg-lbl">定期重复：</span>
-          <select id="repeatFreqSelect" class="repeat-select">
-            <option value="none">不重复（单次事项）</option>
-            <option value="daily">每天重复</option>
-            <option value="weekly">每周重复</option>
-            <option value="monthly">每月重复</option>
-          </select>
-          <span id="repeatSpanWrap" class="repeat-span-wrap hidden">
-            <span>一次性生成</span>
-            <select id="repeatCountSelect" class="repeat-select">
-              <option value="3">共 3 期</option>
-              <option value="5">共 5 期</option>
-              <option value="7" selected>共 7 期</option>
-              <option value="12">共 12 期</option>
-              <option value="20">共 20 期</option>
-              <option value="30">共 30 期</option>
-            </select>
-            <span class="repeat-tip-txt">（从所设DDL或今日起算）</span>
-          </span>
-        </div>
-      </form>
-
       <div id="selectedDateBanner" class="glass-card date-banner hidden">
         <span id="selectedDateText">当前筛选：2026-11-30</span>
         <button id="exitDateFilterBtn" type="button" class="link-mini-btn">返回全部事项</button>
@@ -189,6 +147,7 @@
           <button type="button" class="seg-btn active" data-status="all">全部</button>
           <button type="button" class="seg-btn" data-status="open">待办</button>
           <button type="button" class="seg-btn" data-status="done">已完成</button>
+          <button type="button" class="seg-btn" data-status="expired">已失效</button>
         </div>
         <div class="search-box">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -203,8 +162,19 @@
     <section id="view-settings" class="hidden">
       <div class="settings-stack">
         <div class="glass-card setting-panel stats-overview-panel">
-          <h2 class="panel-title">数据统计</h2>
-          <p class="panel-desc" id="myStatsSub">当前待办 0 项 · 累计已完成 0 项</p>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+            <div>
+              <h2 class="panel-title">数据统计</h2>
+              <p class="panel-desc" id="myStatsSub" style="margin:0">当前待办 0 项 · 累计已完成 0 项</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:7px">
+              <span style="font-size:12px;font-weight:600;color:var(--text-sub)">启动默认打开：</span>
+              <select id="startPageSelect" class="repeat-select" style="height:32px">
+                <option value="todo">【待办日程】</option>
+                <option value="add">【添加】</option>
+              </select>
+            </div>
+          </div>
           <div class="stats-grid" style="margin-bottom:0">
             <div class="stat-inner-box">
               <div id="statMonthCreate" class="stat-val">0</div>
@@ -223,10 +193,13 @@
 
         <div class="glass-card setting-panel">
           <h2 class="panel-title">分类标签管理</h2>
-          <p class="panel-desc">点下方色点自由选色（点已有标签也可切换圆点颜色），多端自动同步</p>
-          <div id="manageCatsList" style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:11px"></div>
-          <div id="catColorSwatches" class="swatch-row"></div>
-          <div style="display:flex;gap:8px">
+          <p class="panel-desc">左右拖动下方颜色条自由选色（点已有标签可直接染成当前所选颜色）</p>
+          <div id="manageCatsList" style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px"></div>
+          <div class="color-slider-wrap">
+            <span id="catColorPreviewDot" class="color-preview-dot" style="background:#3b82f6"></span>
+            <input id="catHueSlider" type="range" min="0" max="360" value="215" class="hue-slider" aria-label="滑动选择标签颜色" />
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px">
             <input id="newCatInput" type="text" class="text-field" placeholder="输入新分类名称（如：影视、读书、健身）" style="flex:1" />
             <button id="addCatBtn" type="button" class="btn-soft btn-primary" style="height:38px;flex-shrink:0">新增分类</button>
           </div>
@@ -301,14 +274,133 @@
         </div>
       </div>
     </section>
+
+    <!-- 视图 2：专门的添加新事项界面（由底部胶囊栏「+ 添加」直接进入） -->
+    <section id="view-add" class="hidden">
+      <form id="composerForm" class="glass-card setting-panel" style="max-width:640px;margin:0 auto">
+        <div class="modal-head" style="margin-bottom:14px">
+          <h2 class="panel-title" style="font-size:16.5px">添加新事项</h2>
+          <span style="font-size:12px;color:var(--text-muted)">默认无时间 · 不重复 · 无DDL</span>
+        </div>
+        <div class="field-group">
+          <label class="field-label">事项名称</label>
+          <input id="newTaskInput" type="text" class="text-field" placeholder="记下一件事（默认无时间 · 不重复 · 无DDL）..." autocomplete="off" />
+        </div>
+        <div class="field-group">
+          <label class="field-label">创建备注</label>
+          <textarea id="newTaskNoteInput" class="text-field" placeholder="为什么记下这件事？补充初始想法、推荐人或链接..."></textarea>
+        </div>
+        <div class="field-group">
+          <label class="field-label">所属分类</label>
+          <div id="composerCats" class="cat-pick-list" style="padding:2px 0"></div>
+        </div>
+
+        <div class="modal-form-rows">
+          <!-- 1. 定期重复：不重复 / 每天 / 每周 / 每月 / 每年 -->
+          <div class="modal-form-row">
+            <label class="modal-row-lbl" for="repeatFreqSelect">定期重复</label>
+            <div class="modal-row-ctrl">
+              <select id="repeatFreqSelect" class="text-field">
+                <option value="none">不重复（单次事项）</option>
+                <option value="daily">1. 每天重复</option>
+                <option value="weekly">2. 每周（某天 / 某几天）</option>
+                <option value="monthly">3. 每月（某天 / 某几天）</option>
+                <option value="yearly">4. 每年（某天 / 某几天）</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 开启重复后展开的详细整合面板 -->
+          <div id="repeatDetailPanel" class="repeat-detail-panel hidden">
+            <!-- 每周某天/某几天选择器 -->
+            <div id="repeatWeeklyBox" class="repeat-sub-block hidden">
+              <div class="repeat-sub-lbl">选择每周哪一天或哪几天（可多选）：</div>
+              <div id="weekdayPicker" class="weekday-picker">
+                <button type="button" class="day-pill" data-wk="1">一</button>
+                <button type="button" class="day-pill" data-wk="2">二</button>
+                <button type="button" class="day-pill" data-wk="3">三</button>
+                <button type="button" class="day-pill" data-wk="4">四</button>
+                <button type="button" class="day-pill" data-wk="5">五</button>
+                <button type="button" class="day-pill" data-wk="6">六</button>
+                <button type="button" class="day-pill" data-wk="0">日</button>
+              </div>
+            </div>
+
+            <!-- 每月某天/某几天选择器 -->
+            <div id="repeatMonthlyBox" class="repeat-sub-block hidden">
+              <div class="repeat-sub-lbl">选择每月几号（可多选）：</div>
+              <div id="monthdayPicker" class="monthday-grid"></div>
+            </div>
+
+            <!-- 每年某天/某几天选择器 -->
+            <div id="repeatYearlyBox" class="repeat-sub-block hidden">
+              <div class="repeat-sub-lbl">添加每年几月几日（支持添加多个日期）：</div>
+              <div id="yearlyChipList" class="yearly-chips"></div>
+              <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+                <select id="yearlyMonthSel" class="repeat-select"></select>
+                <select id="yearlyDaySel" class="repeat-select"></select>
+                <button id="addYearlyDateBtn" type="button" class="row-mini-btn" style="height:30px">+ 添加日期</button>
+              </div>
+            </div>
+
+            <!-- 重复范围：长期重复 vs 短期重复 -->
+            <div class="modal-form-row">
+              <label class="modal-row-lbl" for="repeatRangeSelect">重复范围</label>
+              <div class="modal-row-ctrl">
+                <select id="repeatRangeSelect" class="text-field" style="flex:1">
+                  <option value="long">长期重复（无结束日）</option>
+                  <option value="short">短期重复</option>
+                </select>
+                <span id="repeatEndPrefix" class="hidden" style="font-size:12px;color:var(--text-sub);font-weight:600;flex-shrink:0">至</span>
+                <input id="repeatEndDateInput" type="date" class="text-field hidden" style="flex:1.15" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. 截止日期 DDL（单次事项可选） -->
+          <div id="singleDdlRow" class="modal-form-row">
+            <label class="modal-row-lbl" for="newDueInput">截止日期</label>
+            <div class="modal-row-ctrl">
+              <div id="newDueWrap" class="picker-wrap is-empty">
+                <input id="newDueInput" type="date" class="text-field" />
+                <span class="picker-placeholder">无 DDL（点击指定日期）</span>
+              </div>
+              <button id="clearNewDdlBtn" type="button" class="row-mini-btn hidden">清除</button>
+            </div>
+          </div>
+
+          <!-- 3. 具体时间：不点默认无时间，点一下直接唤起钟表圆盘选时间 -->
+          <div class="modal-form-row">
+            <label class="modal-row-lbl" for="newClockTriggerBtn">具体时间</label>
+            <div class="modal-row-ctrl">
+              <button id="newClockTriggerBtn" type="button" class="text-field clock-trigger-btn is-empty">
+                <span id="newClockTriggerText">无时间（点击打开钟表选时）</span>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+              </button>
+              <button id="clearNewTimeBtn" type="button" class="row-mini-btn hidden">设为无时间</button>
+            </div>
+          </div>
+        </div>
+        <div class="btn-row" style="justify-content:flex-end;margin-top:18px">
+          <button id="cancelAddModalBtn" type="button" class="btn-soft">返回清单</button>
+          <button type="submit" class="btn-soft btn-primary">确认添加</button>
+        </div>
+      </form>
+    </section>
     </div>
   </div>
 
-  <!-- 底部紧凑悬浮栏（双栏：待办清单 | 我的） -->
+  <!-- 底部紧凑悬浮栏（待办日程 | + 添加 | 我的） -->
   <nav class="bottom-dock" aria-label="主导航">
     <button type="button" class="dock-tab active" data-tab="todo">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-      待办清单
+      待办日程
+    </button>
+    <button type="button" class="dock-tab dock-add-tab" data-tab="add">
+      <span class="dock-add-icon">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </span>
+      添加
     </button>
     <button type="button" class="dock-tab" data-tab="settings">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -331,8 +423,12 @@
         <input id="editTitle" type="text" class="text-field" />
       </div>
       <div class="field-group">
-        <label class="field-label">备注说明</label>
-        <textarea id="editNote" class="text-field" placeholder="补充细节、链接或心得..."></textarea>
+        <label class="field-label">创建备注</label>
+        <textarea id="editNote" class="text-field" placeholder="创建时的初始备注、链接或想法..."></textarea>
+      </div>
+      <div class="field-group">
+        <label class="field-label">完成备注</label>
+        <textarea id="editCompleteNote" class="text-field" placeholder="完成后的复盘、观后感或总结心得..."></textarea>
       </div>
       <div class="modal-form-rows">
         <div class="modal-form-row">
@@ -342,13 +438,33 @@
           </div>
         </div>
         <div class="modal-form-row">
+          <label class="modal-row-lbl" for="editStatusSelect">事项状态</label>
+          <div class="modal-row-ctrl">
+            <select id="editStatusSelect" class="text-field">
+              <option value="open">待办进行中</option>
+              <option value="done">已完成（画横线）</option>
+              <option value="expired">已失效（变灰）</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-form-row">
           <label class="modal-row-lbl" for="editDueDate">截止日期</label>
           <div class="modal-row-ctrl">
             <div id="dueFieldWrap" class="picker-wrap">
               <input id="editDueDate" type="date" class="text-field" />
-              <span class="picker-placeholder">无时间（点击设 DDL）</span>
+              <span class="picker-placeholder">无 DDL（点击设日期）</span>
             </div>
-            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">设为无时间</button>
+            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">清除</button>
+          </div>
+        </div>
+        <div class="modal-form-row">
+          <label class="modal-row-lbl" for="editClockTriggerBtn">具体时间</label>
+          <div class="modal-row-ctrl">
+            <button id="editClockTriggerBtn" type="button" class="text-field clock-trigger-btn is-empty">
+              <span id="editClockTriggerText">无时间（点击打开钟表选时）</span>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+            </button>
+            <button id="clearEditTimeBtn" type="button" class="row-mini-btn hidden">设为无时间</button>
           </div>
         </div>
         <div class="modal-form-row">
@@ -371,6 +487,33 @@
       <div class="btn-row" style="justify-content:space-between;margin-top:14px">
         <button id="deleteTaskBtn" type="button" class="btn-soft btn-danger">删除事项</button>
         <button id="saveTaskBtn" type="button" class="btn-soft btn-primary">保存修改</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 钟表圆盘式时间选择器弹窗 (24小时内外双环 + 分钟圆盘) -->
+  <div id="clockModal" class="modal-mask" style="z-index:110">
+    <div class="modal-card clock-modal-card">
+      <div class="clock-digital-header">
+        <button id="clockStepHourBtn" type="button" class="clock-digit-btn active">09</button>
+        <span class="clock-colon">:</span>
+        <button id="clockStepMinBtn" type="button" class="clock-digit-btn">00</button>
+      </div>
+      <div class="clock-sub-hint" id="clockStepHint">拨动或点击选择「小时」</div>
+      <div id="clockDial" class="clock-dial">
+        <svg id="clockHandSvg" class="clock-hand-svg" viewBox="0 0 240 240">
+          <line id="clockHandLine" x1="120" y1="120" x2="120" y2="32" stroke="#7c5cfa" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="120" cy="120" r="4.5" fill="#7c5cfa"/>
+          <circle id="clockHandTip" cx="120" cy="32" r="16" fill="#7c5cfa" fill-opacity="0.22"/>
+        </svg>
+        <div id="clockNumbers" class="clock-numbers"></div>
+      </div>
+      <div class="btn-row" style="justify-content:space-between;margin-top:16px">
+        <button id="clockClearTimeBtn" type="button" class="btn-soft btn-danger">设为无时间</button>
+        <div style="display:flex;gap:8px">
+          <button id="clockCancelBtn" type="button" class="btn-soft">取消</button>
+          <button id="clockConfirmBtn" type="button" class="btn-soft btn-primary">确定</button>
+        </div>
       </div>
     </div>
   </div>

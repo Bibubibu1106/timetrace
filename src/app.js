@@ -11,17 +11,37 @@
   let filterStatus = 'all';        // 'all' | 'open' | 'done'
   let searchQuery = '';
   let newCatId = 'cat_work';
-  let newDueDate = '';             // '' (默认无时间) or 'YYYY-MM-DD'
-  let newRepeatFreq = 'none';      // 'none' | 'daily' | 'weekly' | 'monthly'
-  let newRepeatCount = 7;
-  let pickedCatColor = S.PALETTE[0];
+  let newDueDate = '';             // '' (默认无DDL) or 'YYYY-MM-DD'
+  let newDueTime = '';             // '' (默认无时间) or 'HH:mm'
+  let newRepeatFreq = 'none';      // 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
+  let newRepeatRange = 'long';     // 'long' (长期重复·无结束日期) | 'short' (短期重复·有结束日期)
+  let newRepeatEndDate = '';       // 'YYYY-MM-DD' when short
+  let repeatWeekdays = [new Date().getDay()]; // [0..6]
+  let repeatMonthdays = [new Date().getDate()]; // [1..31]
+  let repeatYearDates = [pad2(new Date().getMonth() + 1) + '-' + pad2(new Date().getDate())]; // ['MM-DD']
+  let pickedCatHue = 215;
+  let pickedCatColor = '#3b82f6';
+
+  function hslToHex(h, s, l) {
+    s /= 100; l /= 100;
+    const k = (n) => (n + h / 30) % 12;
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+    const toHex = (x) => Math.round(255 * x).toString(16).padStart(2, '0');
+    return '#' + toHex(f(0)) + toHex(f(8)) + toHex(f(4));
+  }
   const initNow = new Date();
-  let timelineDate = '';           // '' (全部事项) or 'YYYY-MM-DD'
+  let timelineDate = S.formatDateKey(initNow.getTime()); // 默认展示今天的事项；'' 为全部事项
   let calCollapsed = true;         // true=周视图(上划收起只看本周), false=全月视图(下滑展开全月)
   let calCursorDate = new Date(initNow.getFullYear(), initNow.getMonth(), initNow.getDate());
   let calYear = initNow.getFullYear();
   let calMonth = initNow.getMonth(); // 0-11
   let editingTaskId = null;
+  let editDueTime = '';            // '' or 'HH:mm'
+  let clockTarget = 'new';         // 'new' | 'edit'
+  let clockStep = 'hour';          // 'hour' | 'min'
+  let clockHour = 9;
+  let clockMin = 0;
   let toastTimer = null;
   let autoSyncTimer = null;
   let isSyncing = false;
@@ -85,10 +105,10 @@
 
   function renderFilterCats() {
     const cats = activeCategories();
-    const allCount = activeTasks().filter((t) => !t.completedAt).length;
+    const allCount = activeTasks().filter((t) => !t.completedAt && !t.expiredAt).length;
     let html = `<button type="button" class="chip ${filterCat === 'all' ? 'active' : ''}" data-filter-cat="all">全部 (${allCount})</button>`;
     html += cats.map((c) => {
-      const cnt = activeTasks().filter((t) => t.categoryId === c.id && !t.completedAt).length;
+      const cnt = activeTasks().filter((t) => t.categoryId === c.id && !t.completedAt && !t.expiredAt).length;
       return `<button type="button" class="chip ${filterCat === c.id ? 'active' : ''}" data-filter-cat="${esc(c.id)}">
         <span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)} (${cnt})
       </button>`;
@@ -102,7 +122,7 @@
         <span class="side-cnt">${allCount}</span>
       </button>`;
       sHtml += cats.map((c) => {
-        const cnt = activeTasks().filter((t) => t.categoryId === c.id && !t.completedAt).length;
+        const cnt = activeTasks().filter((t) => t.categoryId === c.id && !t.completedAt && !t.expiredAt).length;
         return `<button type="button" class="side-nav-btn ${activeTab === 'todo' && filterCat === c.id ? 'active' : ''}" data-filter-cat="${esc(c.id)}">
           <span class="side-nav-left"><span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</span>
           <span class="side-cnt">${cnt}</span>
@@ -113,57 +133,236 @@
   }
 
   function formatDdlBadge(t, todayKey) {
-    if (!t.dueDate) return '';
+    const timePart = t.dueTime ? (' ' + t.dueTime) : '';
+    if (!t.dueDate) {
+      return t.dueTime ? `<span class="meta-badge badge-ddl">时间 ${esc(t.dueTime)}</span>` : '';
+    }
     const nowYear = String(new Date().getFullYear());
-    const shortDue = t.dueDate.startsWith(nowYear + '-') ? t.dueDate.slice(5) : t.dueDate;
-    if (t.completedAt) {
+    const shortDue = (t.dueDate.startsWith(nowYear + '-') ? t.dueDate.slice(5) : t.dueDate) + timePart;
+    if (t.completedAt || t.expiredAt) {
       return `<span class="meta-badge badge-cat">DDL ${esc(shortDue)}</span>`;
     }
     const tMs = new Date(todayKey.replace(/-/g, '/') + ' 00:00:00').getTime();
     const dMs = new Date(t.dueDate.replace(/-/g, '/') + ' 00:00:00').getTime();
     const diffDays = Math.round((dMs - tMs) / 86400000);
     if (diffDays < 0) return `<span class="meta-badge badge-ddl-overdue">DDL ${esc(shortDue)} · 超期${Math.abs(diffDays)}天</span>`;
-    if (diffDays === 0) return `<span class="meta-badge badge-ddl-soon">DDL 今天截止</span>`;
+    if (diffDays === 0) return `<span class="meta-badge badge-ddl-soon">DDL 今天${esc(timePart)}截止</span>`;
     if (diffDays <= 3) return `<span class="meta-badge badge-ddl-soon">DDL ${esc(shortDue)} · 剩${diffDays}天</span>`;
     return `<span class="meta-badge badge-ddl">DDL ${esc(shortDue)} · 剩${diffDays}天</span>`;
   }
 
   function renderNewDdlPill() {
-    const pill = $('newDdlPill');
-    const txt = $('newDdlText');
+    const wrap = $('newDueWrap');
     const clr = $('clearNewDdlBtn');
-    if (!pill || !txt || !clr) return;
-    if (newDueDate) {
-      const nowYear = String(new Date().getFullYear());
-      const shortDue = newDueDate.startsWith(nowYear + '-') ? newDueDate.slice(5) : newDueDate;
-      pill.classList.add('has-ddl');
-      txt.textContent = 'DDL ' + shortDue;
-      clr.classList.remove('hidden');
-    } else {
-      pill.classList.remove('has-ddl');
-      txt.textContent = '无时间 · 设DDL';
-      clr.classList.add('hidden');
-      if ($('newDueInput')) $('newDueInput').value = '';
+    const inp = $('newDueInput');
+    if (wrap && clr && inp) {
+      inp.value = newDueDate || '';
+      wrap.classList.toggle('is-empty', !newDueDate);
+      clr.classList.toggle('hidden', !newDueDate);
+    }
+    const cBtn = $('newClockTriggerBtn');
+    const cTxt = $('newClockTriggerText');
+    const cClr = $('clearNewTimeBtn');
+    if (cBtn && cTxt && cClr) {
+      cBtn.classList.toggle('is-empty', !newDueTime);
+      cTxt.textContent = newDueTime ? newDueTime : '无时间（点击打开钟表选时）';
+      cClr.classList.toggle('hidden', !newDueTime);
     }
   }
 
-  function renderRepeatControls() {
-    const btn = $('repeatToggleBtn');
-    const txt = $('repeatPillText');
-    const spanWrap = $('repeatSpanWrap');
-    if (!btn || !txt) return;
-    const freqMap = { none: '不重复', daily: '每天', weekly: '每周', monthly: '每月' };
-    if (newRepeatFreq !== 'none') {
-      btn.classList.add('has-repeat');
-      txt.textContent = freqMap[newRepeatFreq] + ' · ' + newRepeatCount + '期';
-      if (spanWrap) spanWrap.classList.remove('hidden');
+  function renderClockFace() {
+    $('clockStepHourBtn').textContent = pad2(clockHour);
+    $('clockStepMinBtn').textContent = pad2(clockMin);
+    $('clockStepHourBtn').classList.toggle('active', clockStep === 'hour');
+    $('clockStepMinBtn').classList.toggle('active', clockStep === 'min');
+    $('clockStepHint').textContent = clockStep === 'hour' ? '拨动或点击表盘选择「小时」' : '拨动或点击表盘选择「分钟」';
+
+    const cx = 120, cy = 120;
+    const numsEl = $('clockNumbers');
+    let html = '';
+
+    if (clockStep === 'hour') {
+      const rOuter = 90, rInner = 56;
+      for (let i = 1; i <= 12; i++) {
+        const ang = (i * 30 - 90) * Math.PI / 180;
+        const x = cx + rOuter * Math.cos(ang);
+        const y = cy + rOuter * Math.sin(ang);
+        const act = clockHour === i ? 'active' : '';
+        html += `<button type="button" class="clock-num ${act}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px" data-clk-h="${i}">${i}</button>`;
+      }
+      for (let i = 0; i < 12; i++) {
+        const val = i === 0 ? 0 : i + 12;
+        const idx = i === 0 ? 12 : i;
+        const ang = (idx * 30 - 90) * Math.PI / 180;
+        const x = cx + rInner * Math.cos(ang);
+        const y = cy + rInner * Math.sin(ang);
+        const act = clockHour === val ? 'active' : '';
+        html += `<button type="button" class="clock-num inner ${act}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px" data-clk-h="${val}">${pad2(val)}</button>`;
+      }
+      const isInner = (clockHour === 0 || clockHour > 12);
+      const rHand = isInner ? rInner : rOuter;
+      const idx = (clockHour % 12) || 12;
+      const ang = (idx * 30 - 90) * Math.PI / 180;
+      const tx = cx + rHand * Math.cos(ang);
+      const ty = cy + rHand * Math.sin(ang);
+      $('clockHandLine').setAttribute('x2', tx.toFixed(1));
+      $('clockHandLine').setAttribute('y2', ty.toFixed(1));
+      $('clockHandTip').setAttribute('cx', tx.toFixed(1));
+      $('clockHandTip').setAttribute('cy', ty.toFixed(1));
     } else {
-      btn.classList.remove('has-repeat');
-      txt.textContent = '不重复';
-      if (spanWrap) spanWrap.classList.add('hidden');
+      const rOuter = 90;
+      for (let m = 0; m < 60; m += 5) {
+        const ang = (m * 6 - 90) * Math.PI / 180;
+        const x = cx + rOuter * Math.cos(ang);
+        const y = cy + rOuter * Math.sin(ang);
+        const act = clockMin === m ? 'active' : '';
+        html += `<button type="button" class="clock-num ${act}" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px" data-clk-m="${m}">${pad2(m)}</button>`;
+      }
+      const ang = (clockMin * 6 - 90) * Math.PI / 180;
+      const tx = cx + rOuter * Math.cos(ang);
+      const ty = cy + rOuter * Math.sin(ang);
+      $('clockHandLine').setAttribute('x2', tx.toFixed(1));
+      $('clockHandLine').setAttribute('y2', ty.toFixed(1));
+      $('clockHandTip').setAttribute('cx', tx.toFixed(1));
+      $('clockHandTip').setAttribute('cy', ty.toFixed(1));
     }
-    if ($('repeatFreqSelect')) $('repeatFreqSelect').value = newRepeatFreq;
-    if ($('repeatCountSelect')) $('repeatCountSelect').value = String(newRepeatCount);
+    numsEl.innerHTML = html;
+  }
+
+  function openClockPicker(target) {
+    clockTarget = target;
+    const curVal = target === 'new' ? newDueTime : editDueTime;
+    if (curVal && curVal.includes(':')) {
+      const p = curVal.split(':').map(Number);
+      clockHour = isNaN(p[0]) ? 9 : p[0];
+      clockMin = isNaN(p[1]) ? 0 : p[1];
+    } else {
+      clockHour = 9;
+      clockMin = 0;
+    }
+    clockStep = 'hour';
+    renderClockFace();
+    $('clockModal').classList.add('open');
+  }
+
+  function closeClockPicker() {
+    if ($('clockModal')) $('clockModal').classList.remove('open');
+  }
+
+  function renderRepeatControls() {
+    const freqSel = $('repeatFreqSelect');
+    const detailPanel = $('repeatDetailPanel');
+    const singleDdlRow = $('singleDdlRow');
+    if (!freqSel || !detailPanel) return;
+    freqSel.value = newRepeatFreq;
+    const isRepeat = newRepeatFreq !== 'none';
+    detailPanel.classList.toggle('hidden', !isRepeat);
+    if (singleDdlRow) singleDdlRow.classList.toggle('hidden', isRepeat);
+
+    $('repeatWeeklyBox').classList.toggle('hidden', newRepeatFreq !== 'weekly');
+    $('repeatMonthlyBox').classList.toggle('hidden', newRepeatFreq !== 'monthly');
+    $('repeatYearlyBox').classList.toggle('hidden', newRepeatFreq !== 'yearly');
+
+    document.querySelectorAll('#weekdayPicker [data-wk]').forEach((btn) => {
+      const wk = Number(btn.dataset.wk);
+      btn.classList.toggle('active', repeatWeekdays.includes(wk));
+    });
+
+    const mGrid = $('monthdayPicker');
+    if (mGrid && newRepeatFreq === 'monthly') {
+      let mHtml = '';
+      for (let d = 1; d <= 31; d++) {
+        mHtml += `<button type="button" class="day-pill ${repeatMonthdays.includes(d) ? 'active' : ''}" data-md="${d}">${d}</button>`;
+      }
+      mGrid.innerHTML = mHtml;
+    }
+
+    const yList = $('yearlyChipList');
+    if (yList && newRepeatFreq === 'yearly') {
+      yList.innerHTML = repeatYearDates.map((md) => `
+        <span class="chip active" style="height:28px;padding:0 10px;font-size:12px">
+          每年 ${esc(md)}
+          ${repeatYearDates.length > 1 ? `<button type="button" data-del-yd="${esc(md)}" style="border:none;background:none;color:inherit;cursor:pointer;padding:0 0 0 4px;font-size:14px">×</button>` : ''}
+        </span>
+      `).join('');
+    }
+
+    if ($('repeatRangeSelect')) $('repeatRangeSelect').value = newRepeatRange;
+    if ($('repeatEndPrefix')) $('repeatEndPrefix').classList.toggle('hidden', newRepeatRange !== 'short');
+    if ($('repeatEndDateInput')) {
+      $('repeatEndDateInput').classList.toggle('hidden', newRepeatRange !== 'short');
+      if (newRepeatRange === 'short' && !newRepeatEndDate) {
+        const d = new Date();
+        d.setMonth(d.getMonth() + 1);
+        newRepeatEndDate = S.formatDateKey(d.getTime());
+      }
+      $('repeatEndDateInput').value = newRepeatEndDate || '';
+    }
+  }
+
+  function generateRepeatDates() {
+    const startObj = new Date();
+    startObj.setHours(0, 0, 0, 0);
+    let endObj = new Date(startObj.getTime());
+
+    if (newRepeatRange === 'short' && newRepeatEndDate) {
+      const p = newRepeatEndDate.split('-').map(Number);
+      endObj = new Date(p[0], p[1] - 1, p[2]);
+    } else {
+      // 长期重复（无结束日期）：按类型预生成充裕周期供日历展示与逐期完成
+      if (newRepeatFreq === 'daily') endObj.setDate(endObj.getDate() + 89);       // 90 天
+      else if (newRepeatFreq === 'weekly') endObj.setDate(endObj.getDate() + 364); // 52 周
+      else if (newRepeatFreq === 'monthly') endObj.setMonth(endObj.getMonth() + 24); // 24 个月
+      else if (newRepeatFreq === 'yearly') endObj.setFullYear(endObj.getFullYear() + 5); // 5 年
+    }
+
+    const out = [];
+    const cur = new Date(startObj.getTime());
+    const maxCap = 180;
+    while (cur <= endObj && out.length < maxCap) {
+      const y = cur.getFullYear();
+      const m = cur.getMonth() + 1;
+      const d = cur.getDate();
+      const wk = cur.getDay();
+      const mmdd = pad2(m) + '-' + pad2(d);
+      const fullKey = y + '-' + mmdd;
+
+      let match = false;
+      if (newRepeatFreq === 'daily') match = true;
+      else if (newRepeatFreq === 'weekly') match = repeatWeekdays.includes(wk);
+      else if (newRepeatFreq === 'monthly') match = repeatMonthdays.includes(d);
+      else if (newRepeatFreq === 'yearly') match = repeatYearDates.includes(mmdd);
+
+      if (match) out.push(fullKey);
+      cur.setDate(cur.getDate() + 1);
+    }
+    return out;
+  }
+
+  function buildRepeatSummaryLabel() {
+    const rangeTxt = newRepeatRange === 'short' ? '短期' : '长期';
+    if (newRepeatFreq === 'daily') return `${rangeTxt}·每天`;
+    if (newRepeatFreq === 'weekly') {
+      const wkNames = ['日', '一', '二', '三', '四', '五', '六'];
+      const days = repeatWeekdays.map((w) => wkNames[w]).join('/');
+      return `${rangeTxt}·每周${days}`;
+    }
+    if (newRepeatFreq === 'monthly') {
+      return `${rangeTxt}·每月${repeatMonthdays.slice().sort((a, b) => a - b).join('/')}日`;
+    }
+    if (newRepeatFreq === 'yearly') {
+      return `${rangeTxt}·每年${repeatYearDates.join('/')}`;
+    }
+    return '';
+  }
+
+  function openAddModal() {
+    if (filterCat !== 'all') newCatId = filterCat;
+    switchTab('add');
+  }
+
+  function closeAddModal() {
+    switchTab('todo');
   }
 
   function stepRepeatDateKey(baseDateKey, freq, stepIndex) {
@@ -197,42 +396,57 @@
       list = list.filter((t) => taskMatchesDate(t, timelineDate));
     }
     if (filterCat !== 'all') list = list.filter((t) => t.categoryId === filterCat);
-    if (filterStatus === 'open') list = list.filter((t) => !t.completedAt);
+    if (filterStatus === 'open') list = list.filter((t) => !t.completedAt && !t.expiredAt);
     if (filterStatus === 'done') list = list.filter((t) => !!t.completedAt);
+    if (filterStatus === 'expired') list = list.filter((t) => !!t.expiredAt && !t.completedAt);
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
-      list = list.filter((t) => (t.title || '').toLowerCase().includes(q) || (t.note || '').toLowerCase().includes(q));
+      list = list.filter((t) =>
+        (t.title || '').toLowerCase().includes(q) ||
+        (t.note || '').toLowerCase().includes(q) ||
+        (t.completeNote || '').toLowerCase().includes(q)
+      );
     }
 
     const banner = $('selectedDateBanner');
     if (banner) {
-      banner.classList.toggle('hidden', !timelineDate);
+      const todayKey = S.formatDateKey(Date.now());
+      banner.classList.remove('hidden');
       if (timelineDate) {
-        $('selectedDateText').textContent = `日历筛选：${timelineDate}（共 ${list.length} 项新建/DDL/完成）`;
+        const isToday = timelineDate === todayKey;
+        $('selectedDateText').textContent = `${isToday ? '今日日程' : '日历筛选'}：${timelineDate}（共 ${list.length} 项）`;
+        $('exitDateFilterBtn').textContent = '查看全部事项';
+      } else {
+        $('selectedDateText').textContent = `全部事项视图（共 ${list.length} 项）`;
+        $('exitDateFilterBtn').textContent = '返回今日日程';
       }
     }
 
     list.sort((a, b) => {
-      const aDone = !!a.completedAt;
-      const bDone = !!b.completedAt;
-      if (aDone !== bDone) return aDone ? 1 : -1;
-      if (!aDone) {
+      const rank = (x) => (x.completedAt ? 1 : (x.expiredAt ? 2 : 0));
+      const rA = rank(a), rB = rank(b);
+      if (rA !== rB) return rA - rB;
+      if (rA === 0) {
         const aHasDue = !!a.dueDate;
         const bHasDue = !!b.dueDate;
         if (aHasDue !== bHasDue) return aHasDue ? -1 : 1;
         if (aHasDue && a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1;
         return (b.createdAt || 0) - (a.createdAt || 0);
       }
-      return (b.completedAt || 0) - (a.completedAt || 0);
+      if (rA === 1) return (b.completedAt || 0) - (a.completedAt || 0);
+      return (b.expiredAt || 0) - (a.expiredAt || 0);
     });
 
     const box = $('taskList');
     if (!list.length) {
+      const emptyTip = timelineDate
+        ? `${timelineDate} 当天暂无事项，点上方「查看全部事项」或下方「+ 添加」记一笔吧`
+        : '当前筛选下暂无事项，点击下方胶囊栏「+ 添加」记下一件事吧';
       box.innerHTML = `<div class="glass-card empty-box">
         <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="opacity:0.48">
           <circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/>
         </svg>
-        <p>当前筛选下暂无待办事项，在上方记下一件事吧</p>
+        <p>${esc(emptyTip)}</p>
       </div>`;
       return;
     }
@@ -241,38 +455,44 @@
     const nowMs = Date.now();
     box.innerHTML = list.map((t) => {
       const done = !!t.completedAt;
+      const expired = !done && !!t.expiredAt;
       const cat = getCat(t.categoryId);
       const dur = done ? S.formatDuration(t.createdAt, t.completedAt) : '';
-      const waitDays = (!done && t.createdAt) ? Math.floor((nowMs - t.createdAt) / 86400000) : 0;
+      const waitDays = (!done && !expired && t.createdAt) ? Math.floor((nowMs - t.createdAt) / 86400000) : 0;
       const ddlBadge = formatDdlBadge(t, todayKey);
+      const stateCls = done ? 'done' : (expired ? 'expired' : '');
+      const checkSvg = expired
+        ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`
+        : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
       return `<div class="task-swipe-wrap" data-swipe-id="${esc(t.id)}">
         <div class="swipe-bg">
           <span class="swipe-hint swipe-hint-left">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
-            <em class="swipe-left-txt" style="font-style:normal">${done ? '恢复待办' : '完成'}</em>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            <em class="swipe-left-txt" style="font-style:normal">${expired ? '恢复待办' : '失效'}</em>
           </span>
           <span class="swipe-hint swipe-hint-right">
             <em class="swipe-right-txt" style="font-style:normal">删除</em>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
           </span>
         </div>
-        <div class="glass-card task-item ${done ? 'done' : ''}" data-task-id="${esc(t.id)}">
+        <div class="glass-card task-item ${stateCls}" data-task-id="${esc(t.id)}">
           <button type="button" class="check-btn" data-toggle-id="${esc(t.id)}" aria-label="切换完成状态">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="20 6 9 17 4 12"></polyline>
-            </svg>
+            ${checkSvg}
           </button>
           <div class="task-body">
             <div class="task-top">
               <div class="task-title">${esc(t.title)}</div>
             </div>
-            ${t.note ? `<div class="task-note">${esc(t.note)}</div>` : ''}
+            ${t.note ? `<div class="task-note"><span class="task-note-tag">创建备注:</span>${esc(t.note)}</div>` : ''}
+            ${t.completeNote ? `<div class="task-note"><span class="task-note-tag">完成备注:</span>${esc(t.completeNote)}</div>` : ''}
             <div class="time-meta-row">
               <span class="meta-badge badge-cat"><span class="cat-dot" style="background:${esc(cat.color)}"></span>${esc(cat.name)}</span>
               ${t.repeatTag ? `<span class="meta-badge badge-created">${esc(t.repeatTag)}</span>` : ''}
               ${ddlBadge}
               <span class="meta-badge badge-created">创建 ${esc(S.formatShortTime(t.createdAt))}</span>
-              ${(!done && !t.dueDate && waitDays >= 1) ? `<span class="meta-badge badge-cat">已记下 ${waitDays}天</span>` : ''}
+              ${(!done && !expired && !t.dueDate && waitDays >= 1) ? `<span class="meta-badge badge-cat">已记下 ${waitDays}天</span>` : ''}
+              ${expired ? `<span class="meta-badge badge-expired">已失效 ${esc(S.formatShortTime(t.expiredAt))}</span>` : ''}
               ${done ? `<span class="meta-badge badge-completed">完成 ${esc(S.formatShortTime(t.completedAt))}</span>` : ''}
               ${dur ? `<span class="meta-badge badge-duration">时隔 ${esc(dur)}</span>` : ''}
             </div>
@@ -293,7 +513,7 @@
     activeTasks().forEach((t) => {
       if (t.createdAt) ensureDay(S.formatDateKey(t.createdAt)).create++;
       if (t.completedAt) ensureDay(S.formatDateKey(t.completedAt)).finish++;
-      if (t.dueDate && !t.completedAt) ensureDay(t.dueDate).ddl++;
+      if (t.dueDate && !t.completedAt && !t.expiredAt) ensureDay(t.dueDate).ddl++;
     });
     return dayMap;
   }
@@ -302,6 +522,7 @@
     const dayMap = buildDayMap();
     const todayKey = S.formatDateKey(Date.now());
     $('clearDateBtn').classList.toggle('active', !timelineDate);
+    if ($('calTodayBtn')) $('calTodayBtn').classList.toggle('active', timelineDate === todayKey);
     if ($('calFoldLabel')) {
       $('calFoldLabel').textContent = calCollapsed ? '下滑展开全月' : '上划收起本周';
     }
@@ -450,18 +671,15 @@
 
     const cats = activeCategories();
     $('manageCatsList').innerHTML = cats.map((c) => `
-      <span class="chip" data-recolor-cat="${esc(c.id)}" title="点击切换该标签圆点颜色">
+      <span class="chip" data-recolor-cat="${esc(c.id)}" title="点击将该标签圆点染成下方颜色条所选颜色">
         <span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}
         ${cats.length > 1 ? `<button type="button" data-del-cat="${esc(c.id)}" style="border:none;background:none;color:var(--danger);cursor:pointer;padding:0 0 0 4px;font-size:14px">×</button>` : ''}
       </span>
     `).join('');
 
-    const swEl = $('catColorSwatches');
-    if (swEl) {
-      swEl.innerHTML = S.PALETTE.map((col) => `
-        <button type="button" class="swatch-btn ${col === pickedCatColor ? 'active' : ''}" data-pick-swatch="${esc(col)}" style="background:${esc(col)}" aria-label="选择颜色"></button>
-      `).join('');
-    }
+    if ($('catHueSlider')) $('catHueSlider').value = String(pickedCatHue);
+    if ($('catColorPreviewDot')) $('catColorPreviewDot').style.background = pickedCatColor;
+    if ($('startPageSelect')) $('startPageSelect').value = cfg.startPage || 'todo';
   }
 
   function updateSyncBadge(state, text) {
@@ -514,7 +732,7 @@
   function switchTab(tab) {
     if (tab === 'timeline') tab = 'todo';
     activeTab = tab;
-    ['todo', 'settings'].forEach((k) => {
+    ['todo', 'add', 'settings'].forEach((k) => {
       if ($('view-' + k)) $('view-' + k).classList.toggle('hidden', k !== tab);
       document.querySelectorAll(`[data-tab="${k}"]`).forEach((btn) => btn.classList.toggle('active', k === tab));
     });
@@ -526,6 +744,11 @@
     const hasDone = !!$('editCompletedAt').value;
     $('dueFieldWrap').classList.toggle('is-empty', !hasDue);
     $('clearEditDueBtn').classList.toggle('hidden', !hasDue);
+    if ($('editClockTriggerBtn') && $('editClockTriggerText') && $('clearEditTimeBtn')) {
+      $('editClockTriggerBtn').classList.toggle('is-empty', !editDueTime);
+      $('editClockTriggerText').textContent = editDueTime ? editDueTime : '无时间（点击打开钟表选时）';
+      $('clearEditTimeBtn').classList.toggle('hidden', !editDueTime);
+    }
     $('doneFieldWrap').classList.toggle('is-empty', !hasDone);
     $('clearEditDoneBtn').classList.toggle('hidden', !hasDone);
   }
@@ -536,21 +759,29 @@
     editingTaskId = taskId;
     $('editTitle').value = t.title || '';
     $('editNote').value = t.note || '';
+    $('editCompleteNote').value = t.completeNote || '';
     $('editCat').innerHTML = activeCategories().map((c) =>
       `<option value="${esc(c.id)}" ${c.id === t.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`
     ).join('');
+    $('editStatusSelect').value = t.completedAt ? 'done' : (t.expiredAt ? 'expired' : 'open');
     $('editDueDate').value = t.dueDate || '';
+    editDueTime = t.dueTime || '';
     $('editCreatedAt').value = S.toDatetimeLocal(t.createdAt);
     $('editCompletedAt').value = t.completedAt ? S.toDatetimeLocal(t.completedAt) : '';
     syncModalPickerState();
 
+    const ddlDesc = t.dueDate
+      ? ('DDL ' + esc(t.dueDate) + (t.dueTime ? (' ' + esc(t.dueTime)) : ''))
+      : (t.dueTime ? ('每日时刻 ' + esc(t.dueTime)) : '无时间 · 无DDL');
     let lines = `<div class="detail-line"><span class="detail-k">创建记录</span><span class="detail-v">${esc(S.formatFullTime(t.createdAt))}</span></div>`;
-    lines += `<div class="detail-line"><span class="detail-k">截止期限</span><span class="detail-v">${t.dueDate ? ('DDL ' + esc(t.dueDate)) : '无时间'}</span></div>`;
+    lines += `<div class="detail-line"><span class="detail-k">时间设置</span><span class="detail-v">${ddlDesc}</span></div>`;
     if (t.repeatTag) {
       lines += `<div class="detail-line"><span class="detail-k">周期标记</span><span class="detail-v">${esc(t.repeatTag)}</span></div>`;
     }
     if (t.completedAt) {
       lines += `<div class="detail-line"><span class="detail-k">完成记录</span><span class="detail-v">${esc(S.formatFullTime(t.completedAt))}（时隔 ${esc(S.formatDuration(t.createdAt, t.completedAt))}）</span></div>`;
+    } else if (t.expiredAt) {
+      lines += `<div class="detail-line"><span class="detail-k">当前状态</span><span class="detail-v">已失效（${esc(S.formatFullTime(t.expiredAt))}）</span></div>`;
     }
     $('detailFullTime').innerHTML = lines;
     $('taskModal').classList.add('open');
@@ -562,7 +793,7 @@
   }
 
   function renderAll() {
-    const openCnt = activeTasks().filter((t) => !t.completedAt).length;
+    const openCnt = activeTasks().filter((t) => !t.completedAt && !t.expiredAt).length;
     const doneCnt = activeTasks().filter((t) => !!t.completedAt).length;
     const subText = `待办 ${openCnt} 项 · 已完成 ${doneCnt} 项`;
     $('brandSubtitle').textContent = subText;
@@ -576,7 +807,7 @@
     if (activeTab === 'settings') renderSettings();
   }
 
-  window.TimeTraceApp = { triggerSync, switchTab, showToast, openTaskModal, closeTaskModal, renderAll, getState: () => ({ store, cfg }) };
+  window.TimeTraceApp = { triggerSync, switchTab, showToast, openAddModal, closeAddModal, openClockPicker, closeClockPicker, openTaskModal, closeTaskModal, renderAll, getState: () => ({ store, cfg }) };
 
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
@@ -587,7 +818,11 @@
     } else {
       updateSyncBadge('', '本地模式');
     }
-    renderAll();
+    if (cfg.startPage === 'add') {
+      switchTab('add');
+    } else {
+      renderAll();
+    }
 
     // 1. 软键盘弹起时自动隐藏底部胶囊栏，绝不随键盘上移遮挡输入视线
     const isTextInputEl = (el) => {
@@ -613,12 +848,24 @@
       });
     }
 
-    // 2. 新建栏 DDL 与定期重复控制
+    // 2. 专门的添加新事项界面控制（右下角星云水晶球按钮唤起）
+    if ($('yearlyMonthSel') && $('yearlyDaySel')) {
+      let mOpt = '', dOpt = '';
+      for (let m = 1; m <= 12; m++) mOpt += `<option value="${pad2(m)}">${m}月</option>`;
+      for (let d = 1; d <= 31; d++) dOpt += `<option value="${pad2(d)}">${d}日</option>`;
+      $('yearlyMonthSel').innerHTML = mOpt;
+      $('yearlyDaySel').innerHTML = dOpt;
+      $('yearlyMonthSel').value = pad2(new Date().getMonth() + 1);
+      $('yearlyDaySel').value = pad2(new Date().getDate());
+    }
+
+    if ($('cancelAddModalBtn')) $('cancelAddModalBtn').addEventListener('click', closeAddModal);
+
     $('newDueInput').addEventListener('change', (e) => {
       newDueDate = e.target.value || '';
       renderNewDdlPill();
     });
-    $('newDdlPill').addEventListener('click', () => {
+    $('newDueWrap').addEventListener('click', () => {
       const inp = $('newDueInput');
       if (inp && typeof inp.showPicker === 'function') {
         try { inp.showPicker(); } catch (err) {}
@@ -629,73 +876,215 @@
       renderNewDdlPill();
     });
 
-    $('repeatToggleBtn').addEventListener('click', () => {
-      const row = $('repeatConfigRow');
-      const willOpen = row.classList.contains('hidden');
-      row.classList.toggle('hidden', !willOpen);
-      if (willOpen && newRepeatFreq === 'none') {
-        newRepeatFreq = 'weekly';
-        renderRepeatControls();
-      }
+    $('newClockTriggerBtn').addEventListener('click', () => openClockPicker('new'));
+    $('clearNewTimeBtn').addEventListener('click', () => {
+      newDueTime = '';
+      renderNewDdlPill();
     });
+    $('editClockTriggerBtn').addEventListener('click', () => openClockPicker('edit'));
+    $('clearEditTimeBtn').addEventListener('click', () => {
+      editDueTime = '';
+      syncModalPickerState();
+    });
+
+    // 钟表圆盘式时间选择器交互（支持点击数字或按住拖动表针）
+    $('clockStepHourBtn').addEventListener('click', () => { clockStep = 'hour'; renderClockFace(); });
+    $('clockStepMinBtn').addEventListener('click', () => { clockStep = 'min'; renderClockFace(); });
+    $('clockCancelBtn').addEventListener('click', closeClockPicker);
+    $('clockModal').addEventListener('click', (e) => { if (e.target === $('clockModal')) closeClockPicker(); });
+    $('clockClearTimeBtn').addEventListener('click', () => {
+      if (clockTarget === 'new') { newDueTime = ''; renderNewDdlPill(); }
+      else { editDueTime = ''; syncModalPickerState(); }
+      closeClockPicker();
+    });
+    $('clockConfirmBtn').addEventListener('click', () => {
+      const val = pad2(clockHour) + ':' + pad2(clockMin);
+      if (clockTarget === 'new') { newDueTime = val; renderNewDdlPill(); }
+      else { editDueTime = val; syncModalPickerState(); }
+      closeClockPicker();
+    });
+
+    (function setupClockDialDrag() {
+      const dial = $('clockDial');
+      let dragging = false;
+
+      function pickFromPoint(clientX, clientY, isFinal) {
+        const rect = dial.getBoundingClientRect();
+        const dx = clientX - (rect.left + rect.width / 2);
+        const dy = clientY - (rect.top + rect.height / 2);
+        const dist = Math.hypot(dx, dy);
+        let deg = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+        if (deg < 0) deg += 360;
+
+        if (clockStep === 'hour') {
+          let idx = Math.round(deg / 30) % 12;
+          const innerRing = dist < rect.width * 0.30;
+          if (innerRing) {
+            clockHour = idx === 0 ? 0 : idx + 12;
+          } else {
+            clockHour = idx === 0 ? 12 : idx;
+          }
+          renderClockFace();
+          if (isFinal) {
+            setTimeout(() => { clockStep = 'min'; renderClockFace(); }, 160);
+          }
+        } else {
+          let m = (Math.round(deg / 6) % 60);
+          if (!dragging) m = (Math.round(deg / 30) * 5) % 60;
+          clockMin = m;
+          renderClockFace();
+        }
+      }
+
+      dial.addEventListener('mousedown', (e) => {
+        dragging = true;
+        pickFromPoint(e.clientX, e.clientY, false);
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (dragging) pickFromPoint(e.clientX, e.clientY, false);
+      });
+      window.addEventListener('mouseup', (e) => {
+        if (!dragging) return;
+        dragging = false;
+        pickFromPoint(e.clientX, e.clientY, true);
+      });
+
+      dial.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          dragging = true;
+          pickFromPoint(e.touches[0].clientX, e.touches[0].clientY, false);
+        }
+      }, { passive: true });
+      dial.addEventListener('touchmove', (e) => {
+        if (dragging && e.touches.length === 1) {
+          if (e.cancelable) e.preventDefault();
+          pickFromPoint(e.touches[0].clientX, e.touches[0].clientY, false);
+        }
+      }, { passive: false });
+      dial.addEventListener('touchend', (e) => {
+        if (!dragging) return;
+        dragging = false;
+        if (e.changedTouches && e.changedTouches[0]) {
+          pickFromPoint(e.changedTouches[0].clientX, e.changedTouches[0].clientY, true);
+        }
+      });
+    })();
+
     $('repeatFreqSelect').addEventListener('change', (e) => {
       newRepeatFreq = e.target.value || 'none';
       renderRepeatControls();
     });
-    $('repeatCountSelect').addEventListener('change', (e) => {
-      newRepeatCount = Math.max(1, parseInt(e.target.value, 10) || 7);
+    $('repeatRangeSelect').addEventListener('change', (e) => {
+      newRepeatRange = e.target.value || 'long';
+      renderRepeatControls();
+    });
+    $('repeatEndDateInput').addEventListener('change', (e) => {
+      newRepeatEndDate = e.target.value || '';
+    });
+
+    $('weekdayPicker').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-wk]');
+      if (!btn) return;
+      const wk = Number(btn.dataset.wk);
+      if (repeatWeekdays.includes(wk)) {
+        if (repeatWeekdays.length > 1) repeatWeekdays = repeatWeekdays.filter((x) => x !== wk);
+      } else {
+        repeatWeekdays.push(wk);
+      }
       renderRepeatControls();
     });
 
-    // 3. 添加事项（支持默认无时间、可选 DDL、或在创建之初一次性生成全部定期重复事项）
+    $('monthdayPicker').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-md]');
+      if (!btn) return;
+      const md = Number(btn.dataset.md);
+      if (repeatMonthdays.includes(md)) {
+        if (repeatMonthdays.length > 1) repeatMonthdays = repeatMonthdays.filter((x) => x !== md);
+      } else {
+        repeatMonthdays.push(md);
+      }
+      renderRepeatControls();
+    });
+
+    $('addYearlyDateBtn').addEventListener('click', () => {
+      const md = $('yearlyMonthSel').value + '-' + $('yearlyDaySel').value;
+      if (!repeatYearDates.includes(md)) repeatYearDates.push(md);
+      renderRepeatControls();
+    });
+
+    $('yearlyChipList').addEventListener('click', (e) => {
+      const delBtn = e.target.closest('[data-del-yd]');
+      if (!delBtn) return;
+      const md = delBtn.dataset.delYd;
+      if (repeatYearDates.length > 1) {
+        repeatYearDates = repeatYearDates.filter((x) => x !== md);
+        renderRepeatControls();
+      }
+    });
+
+    // 3. 添加事项（默认无时间·不重复·无DDL，支持创建备注、短期/长期重复与每天/每周多天/每月多天/每年多天）
     $('composerForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const title = $('newTaskInput').value.trim();
-      if (!title) return;
+      if (!title) { showToast('请输入事项名称'); return; }
+      const initNote = ($('newTaskNoteInput').value || '').trim();
       const now = Date.now();
-      const freqLabelMap = { daily: '每天', weekly: '每周', monthly: '每月' };
 
-      if (newRepeatFreq !== 'none' && newRepeatCount > 1) {
-        const startKey = newDueDate || S.formatDateKey(now);
+      if (newRepeatFreq !== 'none') {
+        const dates = generateRepeatDates();
+        if (!dates.length) {
+          showToast('所选结束日期范围内没有匹配的重复日期');
+          return;
+        }
         const seriesId = S.uid('rep');
-        for (let i = newRepeatCount - 1; i >= 0; i--) {
-          const itemDue = stepRepeatDateKey(startKey, newRepeatFreq, i);
+        const summaryLbl = buildRepeatSummaryLabel();
+        for (let i = dates.length - 1; i >= 0; i--) {
           store.tasks.unshift({
             id: S.uid('task'),
             title,
-            note: '',
+            note: initNote,
+            completeNote: '',
             categoryId: newCatId,
-            dueDate: itemDue,
+            dueDate: dates[i],
+            dueTime: newDueTime || null,
             repeatSeriesId: seriesId,
-            repeatTag: `${freqLabelMap[newRepeatFreq]} (${i + 1}/${newRepeatCount})`,
+            repeatTag: `${summaryLbl} (${i + 1}/${dates.length})`,
             createdAt: now,
             completedAt: null,
+            expiredAt: null,
             updatedAt: now + i,
             deletedAt: null
           });
         }
-        showToast(`已一次性生成 ${newRepeatCount} 期「${freqLabelMap[newRepeatFreq]}」待办`);
+        showToast(`已生成 ${dates.length} 期「${summaryLbl}」待办`);
       } else {
         store.tasks.unshift({
           id: S.uid('task'),
           title,
-          note: '',
+          note: initNote,
+          completeNote: '',
           categoryId: newCatId,
           dueDate: newDueDate || null,
+          dueTime: newDueTime || null,
           repeatSeriesId: null,
-          repeatTag: newRepeatFreq !== 'none' ? `${freqLabelMap[newRepeatFreq]} (1/1)` : null,
+          repeatTag: null,
           createdAt: now,
           completedAt: null,
+          expiredAt: null,
           updatedAt: now,
           deletedAt: null
         });
-        showToast('已记下事项 · ' + (newDueDate ? ('DDL ' + newDueDate) : '无时间限制'));
+        showToast('已记下事项 · ' + (newDueDate ? ('DDL ' + newDueDate) : '无时间 · 不重复'));
       }
 
       $('newTaskInput').value = '';
+      $('newTaskNoteInput').value = '';
       newDueDate = '';
+      newDueTime = '';
       newRepeatFreq = 'none';
-      $('repeatConfigRow').classList.add('hidden');
+      newRepeatRange = 'long';
+      newRepeatEndDate = '';
+      closeAddModal();
       S.saveStore(store);
       renderAll();
       scheduleAutoSync();
@@ -707,11 +1096,33 @@
       const t = store.tasks.find((x) => x.id === id);
       if (!t) return;
       const now = Date.now();
-      t.completedAt = t.completedAt ? null : now;
+      if (t.completedAt) {
+        t.completedAt = null;
+      } else {
+        t.completedAt = now;
+        t.expiredAt = null;
+      }
       t.updatedAt = now;
       S.saveStore(store);
       renderAll();
       showToast(t.completedAt ? ('已完成 · 时隔 ' + S.formatDuration(t.createdAt, t.completedAt)) : '已恢复为待办');
+      scheduleAutoSync();
+    }
+
+    function toggleTaskExpiredById(id) {
+      const t = store.tasks.find((x) => x.id === id);
+      if (!t) return;
+      const now = Date.now();
+      if (t.expiredAt) {
+        t.expiredAt = null;
+      } else {
+        t.expiredAt = now;
+        t.completedAt = null;
+      }
+      t.updatedAt = now;
+      S.saveStore(store);
+      renderAll();
+      showToast(t.expiredAt ? '已设为失效（变灰归档）' : '已从失效恢复为待办');
       scheduleAutoSync();
     }
 
@@ -722,16 +1133,16 @@
       t.updatedAt = Date.now();
       S.saveStore(store);
       renderAll();
-      showToast('已快捷删除「' + (t.title || '').slice(0, 10) + '」');
+      showToast('已删除「' + (t.title || '').slice(0, 10) + '」');
       scheduleAutoSync();
     }
 
-    // 事项卡片双向渐进滑动手势：左拉一点提示删除、继续左拉快捷删除；右拉一点提示完成、继续右拉快捷完成
+    // 事项卡片双向渐进滑动手势：左拉一点提示删除、继续左拉快捷删除；右拉一点提示失效、继续右拉快捷变为失效状态
     (function setupTaskSwipeGesture() {
       const TRIGGER_PX = 104;
       const MAX_PULL_PX = 165;
       let wrap = null, card = null, bg = null, leftTxt = null, rightTxt = null, taskId = '';
-      let isDoneTask = false;
+      let isExpiredTask = false;
       let startX = 0, startY = 0, curDx = 0, lockedAxis = '';
 
       function onStart(clientX, clientY, target) {
@@ -745,7 +1156,7 @@
         leftTxt = w.querySelector('.swipe-left-txt');
         rightTxt = w.querySelector('.swipe-right-txt');
         const tObj = store.tasks.find((x) => x.id === taskId);
-        isDoneTask = !!(tObj && tObj.completedAt);
+        isExpiredTask = !!(tObj && tObj.expiredAt && !tObj.completedAt);
         startX = clientX;
         startY = clientY;
         curDx = 0;
@@ -773,7 +1184,7 @@
         const armed = Math.abs(dx) >= TRIGGER_PX;
         if (dx > 6) {
           bg.className = 'swipe-bg show-right' + (armed ? ' armed' : '');
-          if (leftTxt) leftTxt.textContent = armed ? (isDoneTask ? '松手恢复待办' : '松手完成') : (isDoneTask ? '继续右拉恢复' : '继续右拉完成');
+          if (leftTxt) leftTxt.textContent = armed ? (isExpiredTask ? '松手恢复待办' : '松手设为失效') : (isExpiredTask ? '继续右拉恢复' : '继续右拉失效');
         } else if (dx < -6) {
           bg.className = 'swipe-bg show-left' + (armed ? ' armed' : '');
           if (rightTxt) rightTxt.textContent = armed ? '松手删除' : '继续左拉删除';
@@ -797,7 +1208,7 @@
 
         if (totalDx >= TRIGGER_PX) {
           targetCard.style.transform = 'translateX(120%)';
-          setTimeout(() => toggleTaskCompleteById(targetId), 140);
+          setTimeout(() => toggleTaskExpiredById(targetId), 140);
         } else if (totalDx <= -TRIGGER_PX) {
           targetCard.style.transform = 'translateX(-120%)';
           targetCard.style.opacity = '0';
@@ -914,23 +1325,15 @@
         return;
       }
 
-      const swBtn = e.target.closest('[data-pick-swatch]');
-      if (swBtn) {
-        pickedCatColor = swBtn.dataset.pickSwatch;
-        renderSettings();
-        return;
-      }
-
       const recolorChip = e.target.closest('[data-recolor-cat]');
       if (recolorChip) {
         const c = store.categories.find((x) => x.id === recolorChip.dataset.recolorCat);
         if (c) {
-          const idx = S.PALETTE.indexOf(c.color);
-          c.color = S.PALETTE[(idx + 1) % S.PALETTE.length];
+          c.color = pickedCatColor;
           c.updatedAt = Date.now();
           S.saveStore(store);
           renderAll();
-          showToast('已切换「' + c.name + '」圆点颜色');
+          showToast('已将「' + c.name + '」染成当前所选颜色');
           scheduleAutoSync();
         }
       }
@@ -944,10 +1347,13 @@
     if ($('sideSyncBtn')) $('sideSyncBtn').addEventListener('click', () => triggerSync(false));
 
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && $('taskModal').classList.contains('open')) { closeTaskModal(); return; }
+      if (e.key === 'Escape') {
+        if ($('addModal') && $('addModal').classList.contains('open')) { closeAddModal(); return; }
+        if ($('taskModal') && $('taskModal').classList.contains('open')) { closeTaskModal(); return; }
+      }
       const tag = (document.activeElement && document.activeElement.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); switchTab('todo'); $('newTaskInput').focus(); }
+      if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openAddModal(); }
       if (e.key === '/') { e.preventDefault(); switchTab('todo'); $('searchInput').focus(); }
     });
     $('calPrevBtn').addEventListener('click', () => shiftCalendarPage(-1));
@@ -967,7 +1373,15 @@
       renderTaskList();
     };
     $('clearDateBtn').addEventListener('click', clearDateFilter);
-    if ($('exitDateFilterBtn')) $('exitDateFilterBtn').addEventListener('click', clearDateFilter);
+    if ($('exitDateFilterBtn')) {
+      $('exitDateFilterBtn').addEventListener('click', () => {
+        if (timelineDate) {
+          clearDateFilter();
+        } else {
+          $('calTodayBtn').click();
+        }
+      });
+    }
     if ($('calFoldBtn')) $('calFoldBtn').addEventListener('click', () => setCalendarCollapsed(!calCollapsed));
 
     // 日历卡片手势：上划收起只看本周、下滑展开全月；左右滑动切换上/下周或上/下月
@@ -1004,8 +1418,21 @@
     // 弹窗保存与删除
     $('closeModalBtn').addEventListener('click', closeTaskModal);
     $('taskModal').addEventListener('click', (e) => { if (e.target === $('taskModal')) closeTaskModal(); });
+    $('editStatusSelect').addEventListener('change', () => {
+      const st = $('editStatusSelect').value;
+      if (st === 'done' && !$('editCompletedAt').value) {
+        $('editCompletedAt').value = S.toDatetimeLocal(Date.now());
+      } else if (st !== 'done') {
+        $('editCompletedAt').value = '';
+      }
+      syncModalPickerState();
+    });
     $('editDueDate').addEventListener('change', syncModalPickerState);
-    $('editCompletedAt').addEventListener('change', syncModalPickerState);
+    $('editCompletedAt').addEventListener('change', () => {
+      if ($('editCompletedAt').value) $('editStatusSelect').value = 'done';
+      else if ($('editStatusSelect').value === 'done') $('editStatusSelect').value = 'open';
+      syncModalPickerState();
+    });
     $('dueFieldWrap').addEventListener('click', () => {
       if (typeof $('editDueDate').showPicker === 'function') {
         try { $('editDueDate').showPicker(); } catch (e) {}
@@ -1017,7 +1444,11 @@
       }
     });
     $('clearEditDueBtn').addEventListener('click', () => { $('editDueDate').value = ''; syncModalPickerState(); });
-    $('clearEditDoneBtn').addEventListener('click', () => { $('editCompletedAt').value = ''; syncModalPickerState(); });
+    $('clearEditDoneBtn').addEventListener('click', () => {
+      $('editCompletedAt').value = '';
+      if ($('editStatusSelect').value === 'done') $('editStatusSelect').value = 'open';
+      syncModalPickerState();
+    });
     $('saveTaskBtn').addEventListener('click', () => {
       const t = store.tasks.find((x) => x.id === editingTaskId);
       if (!t) return;
@@ -1025,10 +1456,24 @@
       if (!title) { showToast('标题不能为空'); return; }
       t.title = title;
       t.note = $('editNote').value.trim();
+      t.completeNote = ($('editCompleteNote').value || '').trim();
       t.categoryId = $('editCat').value;
       t.dueDate = $('editDueDate').value || null;
+      t.dueTime = editDueTime || null;
       if ($('editCreatedAt').value) t.createdAt = new Date($('editCreatedAt').value).getTime();
-      t.completedAt = $('editCompletedAt').value ? new Date($('editCompletedAt').value).getTime() : null;
+
+      const st = $('editStatusSelect').value;
+      if (st === 'done') {
+        t.completedAt = $('editCompletedAt').value ? new Date($('editCompletedAt').value).getTime() : Date.now();
+        t.expiredAt = null;
+      } else if (st === 'expired') {
+        t.completedAt = null;
+        t.expiredAt = t.expiredAt || Date.now();
+      } else {
+        t.completedAt = null;
+        t.expiredAt = null;
+      }
+
       t.updatedAt = Date.now();
       S.saveStore(store);
       closeTaskModal();
@@ -1048,13 +1493,29 @@
       scheduleAutoSync();
     });
 
-    // 设置页：分类、云同步、配对码、备份导入导出
+    // 设置页：启动默认首页、颜色条滑块、分类、云同步、配对码、备份导入导出
+    if ($('startPageSelect')) {
+      $('startPageSelect').addEventListener('change', (e) => {
+        cfg.startPage = e.target.value || 'todo';
+        S.saveConfig(cfg);
+        showToast('已设置打开 App 默认进入' + (cfg.startPage === 'add' ? '【添加】' : '【待办日程】'));
+      });
+    }
+    if ($('catHueSlider')) {
+      $('catHueSlider').addEventListener('input', (e) => {
+        pickedCatHue = Number(e.target.value) || 0;
+        pickedCatColor = hslToHex(pickedCatHue, 78, 52);
+        if ($('catColorPreviewDot')) $('catColorPreviewDot').style.background = pickedCatColor;
+      });
+    }
+
     $('addCatBtn').addEventListener('click', () => {
       const name = $('newCatInput').value.trim();
       if (!name) return;
-      const color = pickedCatColor || S.PALETTE[activeCategories().length % S.PALETTE.length];
+      const color = pickedCatColor || hslToHex(pickedCatHue, 78, 52);
       store.categories.push({ id: S.uid('cat'), name, color, updatedAt: Date.now(), deletedAt: null });
-      pickedCatColor = S.PALETTE[(S.PALETTE.indexOf(color) + 1) % S.PALETTE.length];
+      pickedCatHue = (pickedCatHue + 48) % 360;
+      pickedCatColor = hslToHex(pickedCatHue, 78, 52);
       $('newCatInput').value = '';
       S.saveStore(store);
       renderAll();
@@ -1119,13 +1580,15 @@
       showToast(where === 'android_downloads' ? ('已保存至手机 Download/' + fn) : '备份文件已导出');
     });
     $('exportCsvBtn').addEventListener('click', () => {
-      const rows = [['事项名称', '分类', '状态', '截止日期(DDL)', '创建时间', '完成时间', '时隔跨度', '备注']];
+      const rows = [['事项名称', '分类', '状态', '截止日期(DDL)', '创建时间', '完成时间', '时隔跨度', '创建备注', '完成备注']];
       activeTasks().forEach((t) => {
+        const stText = t.completedAt ? '已完成' : (t.expiredAt ? '已失效' : '待完成');
         rows.push([
-          t.title, getCat(t.categoryId).name, t.completedAt ? '已完成' : '待完成',
-          t.dueDate || '长期有效',
+          t.title, getCat(t.categoryId).name, stText,
+          t.dueDate || '无时间',
           S.formatFullTime(t.createdAt), t.completedAt ? S.formatFullTime(t.completedAt) : '',
-          t.completedAt ? S.formatDuration(t.createdAt, t.completedAt) : '', t.note || ''
+          t.completedAt ? S.formatDuration(t.createdAt, t.completedAt) : '',
+          t.note || '', t.completeNote || ''
         ]);
       });
       const csv = '\uFEFF' + rows.map((r) => r.map((v) => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');

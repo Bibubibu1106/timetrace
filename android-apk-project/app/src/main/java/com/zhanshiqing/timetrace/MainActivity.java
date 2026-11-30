@@ -153,7 +153,7 @@ public class MainActivity extends Activity {
     public void onBackPressed() {
         if (webView != null) {
             webView.evaluateJavascript(
-                "(function(){var m=document.getElementById('taskModal');if(m&&m.classList.contains('open')){window.TimeTraceApp.closeTaskModal();return 'closed';}return 'none';})()",
+                "(function(){var c=document.getElementById('clockModal');if(c&&c.classList.contains('open')){window.TimeTraceApp.closeClockPicker();return 'closed';}var m=document.getElementById('taskModal');if(m&&m.classList.contains('open')){window.TimeTraceApp.closeTaskModal();return 'closed';}var a=document.getElementById('view-add');if(a&&!a.classList.contains('hidden')){window.TimeTraceApp.switchTab('todo');return 'closed';}return 'none';})()",
                 new ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String value) {

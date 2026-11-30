@@ -21,22 +21,26 @@ window.TimeTraceStore = (function () {
       {
         id: 't_welcome_1',
         title: '看朋友安利的电影《星际穿越》',
-        note: '默认无时间限制，不催促；也可在上方点「不重复」一次性生成定期重复事项，或手动设 DDL。',
+        note: '点下方胶囊栏「+ 添加」新建事项，左侧圆圈点一下完成，向右拖动设为失效变灰，向左拖动删除。',
+        completeNote: '',
         categoryId: 'cat_idea',
         dueDate: null,
-        createdAt: now - 5 * 86400000 - 3 * 3600000,
+        createdAt: now - 35 * 60000,
         completedAt: null,
-        updatedAt: now - 5 * 86400000,
+        expiredAt: null,
+        updatedAt: now - 35 * 60000,
         deletedAt: null
       },
       {
         id: 't_welcome_2',
         title: '拔草收藏很久的街角咖啡馆',
-        note: '从随手记下到真正去做，自动记录「时隔多久」达成。',
+        note: '朋友推荐桂花拿铁很棒',
+        completeNote: '周末去喝了，阳光很好，不虚此行！',
         categoryId: 'cat_life',
         dueDate: null,
         createdAt: now - 12 * 86400000 - 2 * 3600000,
         completedAt: now - 25 * 60000,
+        expiredAt: null,
         updatedAt: now - 25 * 60000,
         deletedAt: null
       }
