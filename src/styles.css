@@ -211,9 +211,13 @@ body::before {
 .repeat-tip-txt { font-size: 11px; color: var(--text-muted); }
 
 .date-banner {
-  padding: 9px 14px; margin-bottom: 12px;
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 13px; margin-bottom: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
   font-size: 13px; font-weight: 600; color: var(--primary);
+  flex-wrap: nowrap;
+}
+#selectedDateText {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .ddl-native-input {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -784,7 +788,7 @@ body.kb-open .bottom-dock {
   cursor: pointer; padding: 0; flex-shrink: 0;
 }
 
-/* 空状态与 2 秒自动关闭 Toast */
+/* 空状态与支持整组批量操作按钮的 Toast */
 .empty-box { padding: 42px 20px; text-align: center; color: var(--text-sub); }
 .empty-box p { margin: 10px 0 0; font-size: 13.5px; }
 .toast {
@@ -792,10 +796,17 @@ body.kb-open .bottom-dock {
   transform: translate(-50%, -16px); opacity: 0; pointer-events: none; z-index: 120;
   padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 550;
   background: var(--glass-strong); color: var(--text-main);
-  border: 1px solid var(--glass-border); box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+  border: 1px solid var(--glass-border); box-shadow: 0 8px 24px rgba(0,0,0,0.16);
   transition: all 0.22s ease; white-space: nowrap;
+  display: inline-flex; align-items: center; gap: 10px; max-width: 92vw;
 }
-.toast.show { opacity: 1; transform: translate(-50%, 0); }
+.toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.toast-act-btn {
+  border: none; border-radius: 999px; padding: 4px 10px;
+  background: linear-gradient(135deg, #e11d48, #f43f5e);
+  color: #ffffff; font-size: 12px; font-weight: 650; cursor: pointer;
+  white-space: nowrap; flex-shrink: 0;
+}
 .hidden { display: none !important; }
 
 @media (max-width: 520px) {

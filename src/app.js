@@ -48,13 +48,27 @@
 
   const $ = (id) => document.getElementById(id);
 
-  function showToast(msg) {
+  function showToast(msg, actionLabel, onAction) {
     const el = $('toast');
     if (!el) return;
-    el.textContent = msg;
-    el.classList.add('show');
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+    if (actionLabel && typeof onAction === 'function') {
+      el.innerHTML = `<span>${esc(msg)}</span><button type="button" class="toast-act-btn">${esc(actionLabel)}</button>`;
+      const btn = el.querySelector('.toast-act-btn');
+      if (btn) {
+        btn.addEventListener('click', () => {
+          el.classList.remove('show');
+          onAction();
+        });
+      }
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 4600);
+    } else {
+      el.textContent = msg;
+      el.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+    }
   }
 
   function applyTheme() {
@@ -413,10 +427,12 @@
       banner.classList.remove('hidden');
       if (timelineDate) {
         const isToday = timelineDate === todayKey;
-        $('selectedDateText').textContent = `${isToday ? '今日日程' : '日历筛选'}：${timelineDate}（共 ${list.length} 项）`;
+        const curY = String(new Date().getFullYear()) + '-';
+        const shortD = timelineDate.startsWith(curY) ? timelineDate.slice(5) : timelineDate;
+        $('selectedDateText').textContent = `${isToday ? '今日日程' : '已选日期'} ${shortD} · 共 ${list.length} 项`;
         $('exitDateFilterBtn').textContent = '全部事项';
       } else {
-        $('selectedDateText').textContent = `全部事项视图（共 ${list.length} 项）`;
+        $('selectedDateText').textContent = `全部事项 · 共 ${list.length} 项`;
         $('exitDateFilterBtn').textContent = '回到今天';
       }
     }
@@ -783,6 +799,24 @@
       lines += `<div class="detail-line"><span class="detail-k">当前状态</span><span class="detail-v">已失效（${esc(S.formatFullTime(t.expiredAt))}）</span></div>`;
     }
     $('detailFullTime').innerHTML = lines;
+    const delSeriesBtn = $('deleteSeriesBtn');
+    const delSingleBtn = $('deleteTaskBtn');
+    if (delSeriesBtn && delSingleBtn) {
+      if (t.repeatSeriesId) {
+        const sibCnt = activeTasks().filter((x) => x.repeatSeriesId === t.repeatSeriesId).length;
+        if (sibCnt > 1) {
+          delSingleBtn.textContent = '仅删本期';
+          delSeriesBtn.textContent = `删除整组 (${sibCnt}期)`;
+          delSeriesBtn.classList.remove('hidden');
+        } else {
+          delSingleBtn.textContent = '删除事项';
+          delSeriesBtn.classList.add('hidden');
+        }
+      } else {
+        delSingleBtn.textContent = '删除事项';
+        delSeriesBtn.classList.add('hidden');
+      }
+    }
     $('taskModal').classList.add('open');
   }
 
@@ -1035,6 +1069,12 @@
           showToast('所选结束日期范围内没有匹配的重复日期');
           return;
         }
+        if (newRepeatRange === 'short' && dates.length > 30) {
+          const ok = window.confirm(
+            `即将一次性生成 ${dates.length} 期重复事项（截止至 ${newRepeatEndDate}）。\n\n请确认结束年份和日期没有选错，确定生成吗？`
+          );
+          if (!ok) return;
+        }
         const seriesId = S.uid('rep');
         const summaryLbl = buildRepeatSummaryLabel();
         for (let i = dates.length - 1; i >= 0; i--) {
@@ -1121,6 +1161,21 @@
       t.updatedAt = now;
       S.saveStore(store);
       renderAll();
+      if (t.expiredAt && t.repeatSeriesId) {
+        const rem = activeTasks().filter((x) => x.repeatSeriesId === t.repeatSeriesId && !x.expiredAt && !x.completedAt);
+        if (rem.length > 0) {
+          showToast('已设为失效', `整组失效剩余${rem.length}期`, () => {
+            const ts = Date.now();
+            rem.forEach((x) => { x.expiredAt = ts; x.updatedAt = ts; });
+            S.saveStore(store);
+            renderAll();
+            showToast(`已将整组剩余 ${rem.length} 期全部设为失效`);
+            scheduleAutoSync();
+          });
+          scheduleAutoSync();
+          return;
+        }
+      }
       showToast(t.expiredAt ? '已设为失效（变灰归档）' : '已从失效恢复为待办');
       scheduleAutoSync();
     }
@@ -1128,10 +1183,26 @@
     function quickDeleteTaskById(id) {
       const t = store.tasks.find((x) => x.id === id);
       if (!t) return;
-      t.deletedAt = Date.now();
-      t.updatedAt = Date.now();
+      const now = Date.now();
+      t.deletedAt = now;
+      t.updatedAt = now;
       S.saveStore(store);
       renderAll();
+      if (t.repeatSeriesId) {
+        const rem = activeTasks().filter((x) => x.repeatSeriesId === t.repeatSeriesId);
+        if (rem.length > 0) {
+          showToast('已删本期', `一键删整组剩余${rem.length}期`, () => {
+            const ts = Date.now();
+            rem.forEach((x) => { x.deletedAt = ts; x.updatedAt = ts; });
+            S.saveStore(store);
+            renderAll();
+            showToast(`已一键清空整组剩余 ${rem.length} 期事项`);
+            scheduleAutoSync();
+          });
+          scheduleAutoSync();
+          return;
+        }
+      }
       showToast('已删除「' + (t.title || '').slice(0, 10) + '」');
       scheduleAutoSync();
     }
@@ -1481,16 +1552,31 @@
       scheduleAutoSync();
     });
     $('deleteTaskBtn').addEventListener('click', () => {
-      const t = store.tasks.find((x) => x.id === editingTaskId);
-      if (!t) return;
-      t.deletedAt = Date.now();
-      t.updatedAt = Date.now();
-      S.saveStore(store);
+      const id = editingTaskId;
       closeTaskModal();
-      renderAll();
-      showToast('事项已删除');
-      scheduleAutoSync();
+      if (id) quickDeleteTaskById(id);
     });
+    if ($('deleteSeriesBtn')) {
+      $('deleteSeriesBtn').addEventListener('click', () => {
+        const t = store.tasks.find((x) => x.id === editingTaskId);
+        if (!t || !t.repeatSeriesId) return;
+        const sid = t.repeatSeriesId;
+        const ts = Date.now();
+        let cnt = 0;
+        store.tasks.forEach((x) => {
+          if (!x.deletedAt && x.repeatSeriesId === sid) {
+            x.deletedAt = ts;
+            x.updatedAt = ts;
+            cnt++;
+          }
+        });
+        S.saveStore(store);
+        closeTaskModal();
+        renderAll();
+        showToast(`已一键删除整组共 ${cnt} 期重复事项`);
+        scheduleAutoSync();
+      });
+    }
 
     // 设置页：启动默认首页、颜色条滑块、分类、云同步、配对码、备份导入导出
     if ($('startPageSelect')) {
