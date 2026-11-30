@@ -288,9 +288,8 @@
     }
 
     if ($('repeatRangeSelect')) $('repeatRangeSelect').value = newRepeatRange;
-    if ($('repeatEndPrefix')) $('repeatEndPrefix').classList.toggle('hidden', newRepeatRange !== 'short');
+    if ($('repeatEndRow')) $('repeatEndRow').classList.toggle('hidden', newRepeatRange !== 'short');
     if ($('repeatEndDateInput')) {
-      $('repeatEndDateInput').classList.toggle('hidden', newRepeatRange !== 'short');
       if (newRepeatRange === 'short' && !newRepeatEndDate) {
         const d = new Date();
         d.setMonth(d.getMonth() + 1);
@@ -415,10 +414,10 @@
       if (timelineDate) {
         const isToday = timelineDate === todayKey;
         $('selectedDateText').textContent = `${isToday ? '今日日程' : '日历筛选'}：${timelineDate}（共 ${list.length} 项）`;
-        $('exitDateFilterBtn').textContent = '查看全部事项';
+        $('exitDateFilterBtn').textContent = '全部事项';
       } else {
         $('selectedDateText').textContent = `全部事项视图（共 ${list.length} 项）`;
-        $('exitDateFilterBtn').textContent = '返回今日日程';
+        $('exitDateFilterBtn').textContent = '回到今天';
       }
     }
 
@@ -533,7 +532,7 @@
       const dow = (ref.getDay() + 6) % 7; // 周一为 0
       const monday = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - dow);
       const sunday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 6);
-      $('calMonthTitle').textContent = `${monday.getFullYear()}年 ${pad2(monday.getMonth() + 1)}.${pad2(monday.getDate())} - ${pad2(sunday.getMonth() + 1)}.${pad2(sunday.getDate())}`;
+      $('calMonthTitle').textContent = `${pad2(monday.getMonth() + 1)}.${pad2(monday.getDate())} - ${pad2(sunday.getMonth() + 1)}.${pad2(sunday.getDate())}`;
       for (let i = 0; i < 7; i++) {
         cells.push(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
       }
