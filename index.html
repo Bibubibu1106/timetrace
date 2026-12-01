@@ -107,7 +107,7 @@ body::before {
 .app-shell {
   max-width: 760px;
   margin: 0 auto;
-  padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bot) + 98px);
+  padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bot) + 118px);
 }
 
 .desktop-sidebar { display: none; }
@@ -124,17 +124,18 @@ body::before {
 /* 顶栏（手机窄屏直接悬浮于星空之上，使用高对比星光白字与亮框图标） */
 .top-bar {
   display: flex; align-items: center; justify-content: space-between;
-  gap: 12px; margin-bottom: 14px;
+  gap: 10px; margin-bottom: 14px; flex-wrap: nowrap;
 }
-.brand { display: flex; align-items: center; gap: 11px; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+.brand > div { min-width: 0; flex: 1; }
 .brand-logo {
   width: 40px; height: 40px; border-radius: 12px; flex-shrink: 0;
   background: #ffffff;
   border: 2px solid rgba(255, 255, 255, 0.92);
   box-shadow: 0 4px 14px rgba(14, 7, 36, 0.32);
 }
-.brand-title { font-size: 19px; font-weight: 700; letter-spacing: -0.2px; margin: 0; line-height: 1.2; color: var(--text-main); }
-.brand-sub { font-size: 12px; color: var(--text-sub); margin-top: 2px; font-weight: 500; }
+.brand-title { font-size: 18.5px; font-weight: 700; letter-spacing: -0.2px; margin: 0; line-height: 1.2; color: var(--text-main); white-space: nowrap; }
+.brand-sub { font-size: 12px; color: var(--text-sub); margin-top: 2px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .top-bar .brand-title {
   color: #ffffff;
   text-shadow: 0 2px 10px rgba(12, 6, 34, 0.62);
@@ -144,9 +145,9 @@ body::before {
   text-shadow: 0 1px 8px rgba(12, 6, 34, 0.55);
 }
 
-.top-actions { display: flex; align-items: center; gap: 8px; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .icon-btn {
-  width: 36px; height: 36px; border-radius: 12px;
+  width: 36px; height: 36px; border-radius: 12px; flex-shrink: 0;
   border: 1px solid var(--glass-border); background: var(--glass-strong);
   color: var(--text-main); display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; transition: transform 0.15s ease, background 0.2s ease;
@@ -157,6 +158,7 @@ body::before {
   border: 1px solid var(--glass-border); background: var(--glass-strong);
   color: var(--text-main); font-size: 12.5px; font-weight: 550;
   display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  white-space: nowrap; flex-shrink: 0;
 }
 .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-muted); }
 .sync-dot.ok { background: #36a88a; box-shadow: 0 0 0 3px rgba(54, 168, 138, 0.16); }
@@ -629,6 +631,7 @@ body::before {
 .panel-title {
   font-size: 15px; font-weight: 650; margin: 0 0 4px;
   display: flex; align-items: center; gap: 7px;
+  white-space: nowrap; flex-shrink: 0;
 }
 .panel-desc { font-size: 12.5px; color: var(--text-sub); margin: 0 0 12px; line-height: 1.5; }
 .field-group { margin-bottom: 11px; }
@@ -723,11 +726,12 @@ textarea.text-field { height: 74px; padding: 9px 12px; resize: vertical; font-fa
   font-size: 13.5px;
   font-weight: 700;
   color: inherit;
+  white-space: nowrap;
 }
 .add-mode-sub {
   font-size: 11px;
   color: var(--text-muted);
-  line-height: 1.3;
+  line-height: 1.35;
   font-weight: 500;
 }
 .add-mode-btn.active .add-mode-sub {
@@ -956,9 +960,15 @@ body.kb-open .bottom-dock {
   border: 1px solid var(--glass-border); box-shadow: 0 20px 48px rgba(0, 0, 0, 0.18);
 }
 .modal-head {
-  display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;
+  flex-wrap: nowrap;
 }
-.modal-title { font-size: 16px; font-weight: 650; margin: 0; }
+.modal-head-hint {
+  font-size: 12px; color: var(--text-muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  min-width: 0; text-align: right;
+}
+.modal-title { font-size: 16px; font-weight: 650; margin: 0; white-space: nowrap; flex-shrink: 0; }
 .detail-time-box {
   font-size: 12.5px; color: var(--primary); background: var(--primary-soft);
   padding: 9px 12px; border-radius: 11px; margin-bottom: 13px;
@@ -1369,10 +1379,11 @@ body.kb-open .bottom-dock {
 
         <div class="glass-card setting-panel">
           <h2 class="panel-title">本地数据备份与导出</h2>
-          <p class="panel-desc">支持完整 JSON 增量合并恢复，或导出 Excel 可读的 CSV 时间表</p>
+          <p class="panel-desc">支持完整 JSON 合并备份、全字段 CSV 表格，以及专为「榴莲日记」定制的标准 Excel (.xlsx) 归档导出（表头：标题/内容/日期）</p>
           <div class="btn-row">
+            <button id="exportDurianXlsxBtn" type="button" class="btn-soft btn-primary">导出榴莲日记 Excel (.xlsx)</button>
             <button id="exportJsonBtn" type="button" class="btn-soft">导出 JSON 备份</button>
-            <button id="exportCsvBtn" type="button" class="btn-soft">导出 CSV 表格</button>
+            <button id="exportCsvBtn" type="button" class="btn-soft">导出全量 CSV 表格</button>
             <button id="importJsonBtn" type="button" class="btn-soft">导入 JSON 备份</button>
             <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
           </div>
@@ -1395,25 +1406,25 @@ body.kb-open .bottom-dock {
     <section id="view-add" class="hidden">
       <form id="composerForm" class="glass-card setting-panel" style="max-width:640px;margin:0 auto">
         <div class="modal-head" style="margin-bottom:12px">
-          <h2 class="panel-title" style="font-size:16.5px">添加新事项</h2>
-          <span id="addModeHeaderHint" style="font-size:12px;color:var(--text-muted)">先选归属：日程提醒 vs 待办清单</span>
+          <h2 class="panel-title" style="font-size:16.5px;margin:0">添加新事项</h2>
+          <span id="addModeHeaderHint" class="modal-head-hint">指定日期或周期 · 默认全天</span>
         </div>
 
-        <!-- 清晰区分「📅 日程提醒」与「📋 待办清单」的顶部双模式切换卡 -->
+        <!-- 清晰区分「日程提醒」与「待办清单」的顶部双模式切换卡 -->
         <div class="add-mode-switch" role="tablist" aria-label="选择添加类型">
           <button type="button" class="add-mode-btn active" data-add-mode="schedule">
             <div class="add-mode-title">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              📅 日程提醒
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3.5"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              日程提醒
             </div>
-            <div class="add-mode-sub">指定某天或周期提醒（如每6个月给猫驱虫）</div>
+            <div class="add-mode-sub">指定某天或周期（如每6个月驱虫）</div>
           </button>
           <button type="button" class="add-mode-btn" data-add-mode="list">
             <div class="add-mode-title">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-              📋 待办清单
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="3" width="16" height="18" rx="3.5"/><line x1="8.5" y1="8.5" x2="15.5" y2="8.5"/><line x1="8.5" y1="12.5" x2="15.5" y2="12.5"/><line x1="8.5" y1="16.5" x2="13" y2="16.5"/></svg>
+              待办清单
             </div>
-            <div class="add-mode-sub">日常推进 / 长期事项（支持设DDL置顶倒计时）</div>
+            <div class="add-mode-sub">日常推进 · 支持设DDL置顶倒计时</div>
           </button>
         </div>
 
@@ -2048,7 +2059,178 @@ window.TimeTraceSync = (function () {
     return 'browser_download';
   }
 
-  return { mergeStores, encodePairCode, decodePairCode, createGiteeVault, syncGitee, syncCustomServer, exportFile };
+  function xmlEsc(str) {
+    return String(str == null ? '' : str).replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;'
+    }[ch]));
+  }
+
+  function crc32(bytes) {
+    let c = -1;
+    for (let i = 0; i < bytes.length; i++) {
+      c ^= bytes[i];
+      for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1));
+    }
+    return (c ^ -1) >>> 0;
+  }
+
+  function makeZipBytes(files) {
+    const enc = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    files.forEach((f) => {
+      const nameBytes = enc.encode(f.name);
+      const dataBytes = enc.encode(f.content);
+      const crc = crc32(dataBytes);
+      const size = dataBytes.length;
+
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true); // UTF-8
+      lv.setUint16(8, 0, true);      // STORE (0)
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0x21, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+
+      localParts.push(lh, dataBytes);
+
+      const ch = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0x21, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      ch.set(nameBytes, 46);
+
+      centralParts.push(ch);
+      offset += lh.length + size;
+    });
+
+    let centralSize = 0;
+    centralParts.forEach((p) => { centralSize += p.length; });
+
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    const totalLen = offset + centralSize + 22;
+    const out = new Uint8Array(totalLen);
+    let pos = 0;
+    localParts.forEach((p) => { out.set(p, pos); pos += p.length; });
+    centralParts.forEach((p) => { out.set(p, pos); pos += p.length; });
+    out.set(eocd, pos);
+    return out;
+  }
+
+  function buildXlsxBytes(rows) {
+    const sst = [];
+    const cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'];
+    const sheetRowsXml = rows.map((r, rIdx) => {
+      const rowNum = rIdx + 1;
+      const cellsXml = r.map((val, cIdx) => {
+        const sIdx = sst.length;
+        sst.push(String(val == null ? '' : val));
+        return `<c r="${cols[cIdx] || 'A'}${rowNum}" t="s"><v>${sIdx}</v></c>`;
+      }).join('');
+      return `<row r="${rowNum}">${cellsXml}</row>`;
+    }).join('');
+
+    const sstXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${sst.length}" uniqueCount="${sst.length}">` +
+      sst.map((s) => `<si><t xml:space="preserve">${xmlEsc(s)}</t></si>`).join('') +
+      `</sst>`;
+
+    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
+      `<sheetData>${sheetRowsXml}</sheetData>` +
+      `</worksheet>`;
+
+    const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+      `<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+      `<Default Extension="xml" ContentType="application/xml"/>` +
+      `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>` +
+      `<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>` +
+      `<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>` +
+      `</Types>`;
+
+    const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>` +
+      `</Relationships>`;
+
+    const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+      `<sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets>` +
+      `</workbook>`;
+
+    const wbRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+      `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>` +
+      `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>` +
+      `</Relationships>`;
+
+    return makeZipBytes([
+      { name: '[Content_Types].xml', content: contentTypesXml },
+      { name: '_rels/.rels', content: relsXml },
+      { name: 'xl/workbook.xml', content: workbookXml },
+      { name: 'xl/_rels/workbook.xml.rels', content: wbRelsXml },
+      { name: 'xl/sharedStrings.xml', content: sstXml },
+      { name: 'xl/worksheets/sheet1.xml', content: sheetXml }
+    ]);
+  }
+
+  function exportXlsxFile(filename, rows) {
+    const bytes = buildXlsxBytes(rows);
+    const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveBackupBase64 === 'function') {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      const b64 = btoa(bin);
+      const ok = window.AndroidBridge.saveBackupBase64(filename, b64, mime);
+      if (ok) return 'android_downloads';
+    }
+    const blob = new Blob([bytes], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 400);
+    return 'browser_download';
+  }
+
+  return { mergeStores, encodePairCode, decodePairCode, createGiteeVault, syncGitee, syncCustomServer, exportFile, exportXlsxFile };
 })();
 
 </script>
@@ -2432,8 +2614,8 @@ window.TimeTraceSync = (function () {
     }
     if ($('addModeHeaderHint')) {
       $('addModeHeaderHint').textContent = isListAdd
-        ? '常驻清单 · 支持选填截止日DDL置顶倒计时'
-        : '指定日期或周期提醒 · 默认全天随机时间';
+        ? '常驻清单 · 可选设DDL置顶'
+        : '指定日期或周期 · 默认全天';
     }
 
     const freqSel = $('repeatFreqSelect');
@@ -4379,6 +4561,45 @@ window.TimeTraceSync = (function () {
         triggerSync(false);
       } catch (err) { showToast(err.message); }
     });
+
+    if ($('exportDurianXlsxBtn')) {
+      $('exportDurianXlsxBtn').addEventListener('click', () => {
+        const doneList = activeTasks()
+          .filter((t) => !!t.completedAt)
+          .sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0));
+        if (!doneList.length) {
+          showToast('当前暂无「已完成」事项，完成事项打勾后即可导出归档');
+          return;
+        }
+        const rows = [['标题', '内容', '日期']];
+        doneList.forEach((t) => {
+          const catName = getCat(t.categoryId).name;
+          const kindTxt = isListTask(t)
+            ? (t.dueDate ? `待办清单(DDL ${t.dueDate})` : '待办清单')
+            : `日程提醒(${t.dueDate || ''}${t.dueTime ? (' ' + t.dueTime) : ' 全天'})`;
+          const parts = [
+            `事项：${t.title || ''}`,
+            `分类：${catName} · ${kindTxt}`
+          ];
+          if (t.repeatTag) parts.push(`周期：${t.repeatTag}`);
+          parts.push(`创建时间：${S.formatFullTime(t.createdAt)}`);
+          if (t.note) parts.push(`创建备注：${t.note}`);
+          parts.push(`完成时间：${S.formatFullTime(t.completedAt)}（时隔 ${S.formatDuration(t.createdAt, t.completedAt)}）`);
+          if (t.completeNote) parts.push(`完成备注：${t.completeNote}`);
+          const contentStr = parts.join('\n');
+          const dateStr = S.formatFullTime(t.completedAt); // yyyy-MM-dd HH:mm:ss
+          rows.push(['', contentStr, dateStr]);
+        });
+        const fn = '榴莲日记导入_时光待办_' + S.formatDateKey(Date.now()) + '.xlsx';
+        const where = Sync.exportXlsxFile(fn, rows);
+        cfg.lastBackupAt = Date.now();
+        S.saveConfig(cfg);
+        refreshGuardBadge();
+        showToast(where === 'android_downloads'
+          ? (`已导出 ${doneList.length} 条记录至 Download/${fn}`)
+          : (`已导出榴莲日记 Excel (${doneList.length} 条记录)`));
+      });
+    }
 
     $('exportJsonBtn').addEventListener('click', () => {
       const fn = '时光待办备份_' + S.formatDateKey(Date.now()) + '.json';

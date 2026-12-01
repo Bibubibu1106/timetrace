@@ -377,8 +377,8 @@
     }
     if ($('addModeHeaderHint')) {
       $('addModeHeaderHint').textContent = isListAdd
-        ? '常驻清单 · 支持选填截止日DDL置顶倒计时'
-        : '指定日期或周期提醒 · 默认全天随机时间';
+        ? '常驻清单 · 可选设DDL置顶'
+        : '指定日期或周期 · 默认全天';
     }
 
     const freqSel = $('repeatFreqSelect');
@@ -2324,6 +2324,45 @@
         triggerSync(false);
       } catch (err) { showToast(err.message); }
     });
+
+    if ($('exportDurianXlsxBtn')) {
+      $('exportDurianXlsxBtn').addEventListener('click', () => {
+        const doneList = activeTasks()
+          .filter((t) => !!t.completedAt)
+          .sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0));
+        if (!doneList.length) {
+          showToast('当前暂无「已完成」事项，完成事项打勾后即可导出归档');
+          return;
+        }
+        const rows = [['标题', '内容', '日期']];
+        doneList.forEach((t) => {
+          const catName = getCat(t.categoryId).name;
+          const kindTxt = isListTask(t)
+            ? (t.dueDate ? `待办清单(DDL ${t.dueDate})` : '待办清单')
+            : `日程提醒(${t.dueDate || ''}${t.dueTime ? (' ' + t.dueTime) : ' 全天'})`;
+          const parts = [
+            `事项：${t.title || ''}`,
+            `分类：${catName} · ${kindTxt}`
+          ];
+          if (t.repeatTag) parts.push(`周期：${t.repeatTag}`);
+          parts.push(`创建时间：${S.formatFullTime(t.createdAt)}`);
+          if (t.note) parts.push(`创建备注：${t.note}`);
+          parts.push(`完成时间：${S.formatFullTime(t.completedAt)}（时隔 ${S.formatDuration(t.createdAt, t.completedAt)}）`);
+          if (t.completeNote) parts.push(`完成备注：${t.completeNote}`);
+          const contentStr = parts.join('\n');
+          const dateStr = S.formatFullTime(t.completedAt); // yyyy-MM-dd HH:mm:ss
+          rows.push(['', contentStr, dateStr]);
+        });
+        const fn = '榴莲日记导入_时光待办_' + S.formatDateKey(Date.now()) + '.xlsx';
+        const where = Sync.exportXlsxFile(fn, rows);
+        cfg.lastBackupAt = Date.now();
+        S.saveConfig(cfg);
+        refreshGuardBadge();
+        showToast(where === 'android_downloads'
+          ? (`已导出 ${doneList.length} 条记录至 Download/${fn}`)
+          : (`已导出榴莲日记 Excel (${doneList.length} 条记录)`));
+      });
+    }
 
     $('exportJsonBtn').addEventListener('click', () => {
       const fn = '时光待办备份_' + S.formatDateKey(Date.now()) + '.json';

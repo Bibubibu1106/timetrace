@@ -216,10 +216,30 @@ public class MainActivity extends Activity {
         public boolean saveBackupFile(String filename, String content) {
             try {
                 byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+                String mime = filename.endsWith(".csv") ? "text/csv" : "application/json";
+                return writeBytesToDownloads(filename, bytes, mime);
+            } catch (Exception ignored) {}
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean saveBackupBase64(String filename, String base64Data, String mimeType) {
+            try {
+                byte[] bytes = android.util.Base64.decode(base64Data, android.util.Base64.DEFAULT);
+                String mime = (mimeType != null && !mimeType.isEmpty())
+                    ? mimeType
+                    : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+                return writeBytesToDownloads(filename, bytes, mime);
+            } catch (Exception ignored) {}
+            return false;
+        }
+
+        private boolean writeBytesToDownloads(String filename, byte[] bytes, String mimeType) {
+            try {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.MediaColumns.DISPLAY_NAME, filename);
-                    values.put(MediaStore.MediaColumns.MIME_TYPE, filename.endsWith(".csv") ? "text/csv" : "application/json");
+                    values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
                     values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                     ContentResolver resolver = getContentResolver();
                     Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
