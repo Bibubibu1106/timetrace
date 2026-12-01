@@ -1181,12 +1181,6 @@
   }
 
   function renderAll() {
-    const openSchedCnt = activeTasks().filter((t) => !isListTask(t) && !t.completedAt && !t.expiredAt).length;
-    const openListCnt = activeTasks().filter((t) => isListTask(t) && !t.completedAt && !t.expiredAt).length;
-    const doneCnt = activeTasks().filter((t) => !!t.completedAt).length;
-    const subText = `日程 ${openSchedCnt} · 清单 ${openListCnt} · 已完 ${doneCnt}`;
-    $('brandSubtitle').textContent = subText;
-    if ($('sideBrandSub')) $('sideBrandSub').textContent = subText;
     renderNavBars();
     renderComposerCats();
     renderNewDdlPill();
