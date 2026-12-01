@@ -17,15 +17,53 @@ window.TimeTraceStore = (function () {
 
   function seedSampleTasks() {
     const now = Date.now();
+    const d = new Date(now);
+    const todayKey = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    const ddlD = new Date(now + 5 * 86400000);
+    const ddlKey = ddlD.getFullYear() + '-' + pad(ddlD.getMonth() + 1) + '-' + pad(ddlD.getDate());
     return [
+      {
+        id: 't_welcome_0',
+        title: '给小猫做体内外驱虫',
+        note: '全天任意时间做即可（有固定日期、无具体几点，每6个月提醒一次）',
+        completeNote: '',
+        categoryId: 'cat_life',
+        taskKind: 'schedule',
+        dueDate: todayKey,
+        dueTime: null,
+        repeatSeriesId: 'rep_welcome_cat',
+        repeatTag: '长期·每6个月 (1/10)',
+        createdAt: now - 40 * 60000,
+        completedAt: null,
+        expiredAt: null,
+        updatedAt: now - 40 * 60000,
+        deletedAt: null
+      },
+      {
+        id: 't_welcome_ddl',
+        title: '提交阶段性研究论文初稿',
+        note: '属于【待办清单】里的带 DDL 事项：在清单中置顶显示「剩5天」倒计时方便每天推进，同时在日历截止日那天同步打点挂号！',
+        completeNote: '',
+        categoryId: 'cat_work',
+        taskKind: 'list',
+        dueDate: ddlKey,
+        dueTime: null,
+        createdAt: now - 2 * 86400000,
+        completedAt: null,
+        expiredAt: null,
+        updatedAt: now - 38 * 60000,
+        deletedAt: null
+      },
       {
         id: 't_welcome_1',
         title: '看朋友安利的电影《星际穿越》',
-        note: '点下方胶囊栏「+ 添加」新建事项，左侧圆圈点一下完成，向右拖动设为失效变灰，向左拖动删除。',
+        note: '属于【待办清单】无日期事项，跨天常驻不消失；哪天看完了打勾，会自动记录到那天的【日程】里。',
         completeNote: '',
         categoryId: 'cat_idea',
+        taskKind: 'list',
         dueDate: null,
-        createdAt: now - 35 * 60000,
+        dueTime: null,
+        createdAt: now - 3 * 86400000 - 35 * 60000,
         completedAt: null,
         expiredAt: null,
         updatedAt: now - 35 * 60000,
@@ -35,9 +73,11 @@ window.TimeTraceStore = (function () {
         id: 't_welcome_2',
         title: '拔草收藏很久的街角咖啡馆',
         note: '朋友推荐桂花拿铁很棒',
-        completeNote: '周末去喝了，阳光很好，不虚此行！',
+        completeNote: '今天去喝了，阳光很好，从清单完成后已自动同步到今日日程！',
         categoryId: 'cat_life',
+        taskKind: 'list',
         dueDate: null,
+        dueTime: null,
         createdAt: now - 12 * 86400000 - 2 * 3600000,
         completedAt: now - 25 * 60000,
         expiredAt: null,

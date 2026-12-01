@@ -6,19 +6,26 @@
   let store = S.loadStore();
   let cfg = S.loadConfig();
 
-  let activeTab = 'todo';          // 'todo' | 'settings'
+  let activeTab = 'todo';          // 'todo' (日程) | 'list' (清单) | 'add' (添加) | 'settings' (我的)
+  let lastBrowseTab = 'todo';      // 'todo' | 'list'
+  let addMode = 'schedule';        // 'schedule' (📅 日程提醒) | 'list' (📋 待办清单)
   let filterCat = 'all';           // 'all' | categoryId
-  let filterStatus = 'all';        // 'all' | 'open' | 'done'
+  let filterStatus = 'all';        // 'all' | 'open' | 'done' | 'expired'
   let searchQuery = '';
   let newCatId = 'cat_work';
-  let newDueDate = '';             // '' (默认无DDL) or 'YYYY-MM-DD'
-  let newDueTime = '';             // '' (默认无时间) or 'HH:mm'
-  let newRepeatFreq = 'none';      // 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'
+  const initNow = new Date();
+  let newDueDate = S.formatDateKey(initNow.getTime()); // 日程模式下默认选中今天
+  let newListDdl = '';             // 清单模式下可选填的截止日期 DDL ('YYYY-MM-DD' or '')
+  let newDueTime = '';             // '' (默认全天·时间随机) or 'HH:mm'
+  let newRepeatFreq = 'none';      // 'none' | 'interval' | 'daily' | 'weekly' | 'monthly' | 'yearly'
   let newRepeatRange = 'long';     // 'long' (长期重复·无结束日期) | 'short' (短期重复·有结束日期)
   let newRepeatEndDate = '';       // 'YYYY-MM-DD' when short
-  let repeatWeekdays = [new Date().getDay()]; // [0..6]
-  let repeatMonthdays = [new Date().getDate()]; // [1..31]
-  let repeatYearDates = [pad2(new Date().getMonth() + 1) + '-' + pad2(new Date().getDate())]; // ['MM-DD']
+  let intervalStep = 6;            // 每隔 N (默认 6)
+  let intervalUnit = 'months';     // 'months' | 'weeks' | 'days'
+  let intervalStartDate = S.formatDateKey(initNow.getTime());
+  let repeatWeekdays = [initNow.getDay()]; // [0..6]
+  let repeatMonthdays = [initNow.getDate()]; // [1..31]
+  let repeatYearDates = [pad2(initNow.getMonth() + 1) + '-' + pad2(initNow.getDate())]; // ['MM-DD']
   let pickedCatHue = 215;
   let pickedCatColor = '#3b82f6';
 
@@ -30,8 +37,7 @@
     const toHex = (x) => Math.round(255 * x).toString(16).padStart(2, '0');
     return '#' + toHex(f(0)) + toHex(f(8)) + toHex(f(4));
   }
-  const initNow = new Date();
-  let timelineDate = S.formatDateKey(initNow.getTime()); // 默认展示今天的事项；'' 为全部事项
+  let timelineDate = S.formatDateKey(initNow.getTime()); // 默认展示今天的日程；'' 为全部日程
   let calCollapsed = true;         // true=周视图(上划收起只看本周), false=全月视图(下滑展开全月)
   let calCursorDate = new Date(initNow.getFullYear(), initNow.getMonth(), initNow.getDate());
   let calYear = initNow.getFullYear();
@@ -48,26 +54,37 @@
 
   const $ = (id) => document.getElementById(id);
 
-  function showToast(msg, actionLabel, onAction) {
+  function showToast(msg, actionLabel, onAction, opts) {
     const el = $('toast');
     if (!el) return;
     if (actionLabel && typeof onAction === 'function') {
-      el.innerHTML = `<span>${esc(msg)}</span><button type="button" class="toast-act-btn">${esc(actionLabel)}</button>`;
-      const btn = el.querySelector('.toast-act-btn');
-      if (btn) {
-        btn.addEventListener('click', () => {
+      const primaryCls = (opts && opts.primary) ? ' primary' : '';
+      const secHtml = (opts && opts.secondLabel && typeof opts.onSecond === 'function')
+        ? `<button type="button" class="toast-act-btn toast-sec-btn">${esc(opts.secondLabel)}</button>`
+        : '';
+      el.innerHTML = `<span>${esc(msg)}</span><button type="button" class="toast-act-btn toast-pri-btn${primaryCls}">${esc(actionLabel)}</button>${secHtml}`;
+      const priBtn = el.querySelector('.toast-pri-btn');
+      if (priBtn) {
+        priBtn.addEventListener('click', () => {
           el.classList.remove('show');
           onAction();
         });
       }
+      const secBtn = el.querySelector('.toast-sec-btn');
+      if (secBtn && opts && typeof opts.onSecond === 'function') {
+        secBtn.addEventListener('click', () => {
+          el.classList.remove('show');
+          opts.onSecond();
+        });
+      }
       el.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 4600);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 5000);
     } else {
       el.textContent = msg;
       el.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
     }
   }
 
@@ -148,12 +165,23 @@
     `).join('');
   }
 
+  function isListTask(t) {
+    if (t.taskKind === 'list') return true;
+    if (t.taskKind === 'schedule') return false;
+    return !t.dueDate;
+  }
+
   function renderFilterCats() {
     const cats = activeCategories();
-    const allCount = activeTasks().filter((t) => !t.completedAt && !t.expiredAt).length;
+    const isListMode = activeTab === 'list';
+    const baseOpen = activeTasks().filter((t) => {
+      if (t.completedAt || t.expiredAt) return false;
+      return isListMode ? isListTask(t) : !isListTask(t);
+    });
+    const allCount = baseOpen.length;
     let html = `<button type="button" class="chip ${filterCat === 'all' ? 'active' : ''}" data-filter-cat="all">全部 (${allCount})</button>`;
     html += cats.map((c) => {
-      const cnt = activeTasks().filter((t) => t.categoryId === c.id && !t.completedAt && !t.expiredAt).length;
+      const cnt = baseOpen.filter((t) => t.categoryId === c.id).length;
       return `<button type="button" class="chip ${filterCat === c.id ? 'active' : ''}" data-filter-cat="${esc(c.id)}">
         <span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)} (${cnt})
       </button>`;
@@ -162,13 +190,14 @@
 
     const sideEl = $('sidebarCats');
     if (sideEl) {
-      let sHtml = `<button type="button" class="side-nav-btn ${activeTab === 'todo' && filterCat === 'all' ? 'active' : ''}" data-filter-cat="all">
+      const isBrowse = (activeTab === 'todo' || activeTab === 'list');
+      let sHtml = `<button type="button" class="side-nav-btn ${isBrowse && filterCat === 'all' ? 'active' : ''}" data-filter-cat="all">
         <span class="side-nav-left"><span class="cat-dot" style="background:var(--primary)"></span>全部事项</span>
         <span class="side-cnt">${allCount}</span>
       </button>`;
       sHtml += cats.map((c) => {
-        const cnt = activeTasks().filter((t) => t.categoryId === c.id && !t.completedAt && !t.expiredAt).length;
-        return `<button type="button" class="side-nav-btn ${activeTab === 'todo' && filterCat === c.id ? 'active' : ''}" data-filter-cat="${esc(c.id)}">
+        const cnt = baseOpen.filter((t) => t.categoryId === c.id).length;
+        return `<button type="button" class="side-nav-btn ${isBrowse && filterCat === c.id ? 'active' : ''}" data-filter-cat="${esc(c.id)}">
           <span class="side-nav-left"><span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}</span>
           <span class="side-cnt">${cnt}</span>
         </button>`;
@@ -178,22 +207,42 @@
   }
 
   function formatDdlBadge(t, todayKey) {
-    const timePart = t.dueTime ? (' ' + t.dueTime) : '';
+    const listItem = isListTask(t);
     if (!t.dueDate) {
-      return t.dueTime ? `<span class="meta-badge badge-ddl">时间 ${esc(t.dueTime)}</span>` : '';
+      if (t.completedAt) {
+        return `<span class="meta-badge badge-list-tag">📋 清单达成</span>`;
+      }
+      return `<span class="meta-badge badge-list-tag">📋 待办清单</span>`;
     }
     const nowYear = String(new Date().getFullYear());
-    const shortDue = (t.dueDate.startsWith(nowYear + '-') ? t.dueDate.slice(5) : t.dueDate) + timePart;
-    if (t.completedAt || t.expiredAt) {
-      return `<span class="meta-badge badge-cat">DDL ${esc(shortDue)}</span>`;
-    }
+    const datePart = t.dueDate.startsWith(nowYear + '-') ? t.dueDate.slice(5) : t.dueDate;
     const tMs = new Date(todayKey.replace(/-/g, '/') + ' 00:00:00').getTime();
     const dMs = new Date(t.dueDate.replace(/-/g, '/') + ' 00:00:00').getTime();
     const diffDays = Math.round((dMs - tMs) / 86400000);
-    if (diffDays < 0) return `<span class="meta-badge badge-ddl-overdue">DDL ${esc(shortDue)} · 超期${Math.abs(diffDays)}天</span>`;
-    if (diffDays === 0) return `<span class="meta-badge badge-ddl-soon">DDL 今天${esc(timePart)}截止</span>`;
-    if (diffDays <= 3) return `<span class="meta-badge badge-ddl-soon">DDL ${esc(shortDue)} · 剩${diffDays}天</span>`;
-    return `<span class="meta-badge badge-ddl">DDL ${esc(shortDue)} · 剩${diffDays}天</span>`;
+
+    if (listItem) {
+      // 属于【📋 待办清单】但带有 DDL（如提交xx论文）：置顶显示倒计时，同时同步至日历截止日
+      if (t.completedAt) {
+        return `<span class="meta-badge badge-list-tag">📋 清单达成 · DDL ${esc(datePart)}</span>`;
+      }
+      if (t.expiredAt) {
+        return `<span class="meta-badge badge-cat">📋 清单DDL ${esc(datePart)}</span>`;
+      }
+      if (diffDays < 0) return `<span class="meta-badge badge-ddl-overdue">🔥 清单DDL ${esc(datePart)} · 超期${Math.abs(diffDays)}天</span>`;
+      if (diffDays === 0) return `<span class="meta-badge badge-ddl-soon">🔥 清单DDL 今天截止</span>`;
+      if (diffDays <= 3) return `<span class="meta-badge badge-ddl-soon">🔥 清单DDL ${esc(datePart)} · 剩${diffDays}天</span>`;
+      return `<span class="meta-badge badge-ddl">🔥 清单DDL ${esc(datePart)} · 剩${diffDays}天</span>`;
+    }
+
+    const timePart = t.dueTime ? (' ' + t.dueTime) : ' · 全天';
+    const shortDue = datePart + timePart;
+    if (t.completedAt || t.expiredAt) {
+      return `<span class="meta-badge badge-cat">📅 日程 ${esc(shortDue)}</span>`;
+    }
+    if (diffDays < 0) return `<span class="meta-badge badge-ddl-overdue">📅 ${esc(shortDue)} · 超期${Math.abs(diffDays)}天</span>`;
+    if (diffDays === 0) return `<span class="meta-badge badge-ddl-soon">📅 今天${esc(t.dueTime ? (' ' + t.dueTime) : ' · 全天提醒')}</span>`;
+    if (diffDays <= 3) return `<span class="meta-badge badge-ddl-soon">📅 ${esc(shortDue)} · 剩${diffDays}天</span>`;
+    return `<span class="meta-badge badge-ddl">📅 ${esc(shortDue)} · 剩${diffDays}天</span>`;
   }
 
   function renderNewDdlPill() {
@@ -205,12 +254,29 @@
       wrap.classList.toggle('is-empty', !newDueDate);
       clr.classList.toggle('hidden', !newDueDate);
     }
+    const lWrap = $('newListDdlWrap');
+    const lClr = $('clearNewListDdlBtn');
+    const lInp = $('newListDdlInput');
+    if (lWrap && lClr && lInp) {
+      lInp.value = newListDdl || '';
+      lWrap.classList.toggle('is-empty', !newListDdl);
+      lClr.classList.toggle('hidden', !newListDdl);
+    }
+    if ($('listHintTitle') && $('listHintDesc')) {
+      if (newListDdl) {
+        $('listHintTitle').textContent = `🔥 带 DDL 清单事项（截止日 ${newListDdl}）`;
+        $('listHintDesc').textContent = '将在【📋 清单】最上方置顶显示「剩 X 天」倒计时方便每天盯进度；同时自动在【📅 日程】的截止日那天打点挂号，实际哪天打勾完成就记入哪天日程！';
+      } else {
+        $('listHintTitle').textContent = '📌 无截止日长期清单 · 不打扰日历';
+        $('listHintDesc').textContent = '平时常驻在【📋 清单】里不会跨天消失；若上方选填了截止日 DDL（如提交 xx 论文），则会在【清单】置顶倒计时并在日历截止日同步打点。';
+      }
+    }
     const cBtn = $('newClockTriggerBtn');
     const cTxt = $('newClockTriggerText');
     const cClr = $('clearNewTimeBtn');
     if (cBtn && cTxt && cClr) {
       cBtn.classList.toggle('is-empty', !newDueTime);
-      cTxt.textContent = newDueTime ? newDueTime : '无时间（点击打开钟表选时）';
+      cTxt.textContent = newDueTime ? ('提醒时间 ' + newDueTime) : '全天 · 时间随机（点击可选具体几点）';
       cClr.classList.toggle('hidden', !newDueTime);
     }
   }
@@ -295,6 +361,26 @@
   }
 
   function renderRepeatControls() {
+    document.querySelectorAll('[data-add-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.addMode === addMode);
+    });
+    const isListAdd = addMode === 'list';
+    if ($('scheduleConfigBox')) $('scheduleConfigBox').classList.toggle('hidden', isListAdd);
+    if ($('listConfigBox')) $('listConfigBox').classList.toggle('hidden', !isListAdd);
+    if ($('newTaskInput')) {
+      $('newTaskInput').placeholder = isListAdd
+        ? '例如：提交阶段性论文(可设DDL)、修改App某处、看《星际穿越》...'
+        : '例如：给小猫驱虫、周会、交房租水电...';
+    }
+    if ($('submitAddBtn')) {
+      $('submitAddBtn').textContent = isListAdd ? '确认加入清单' : '确认添加日程';
+    }
+    if ($('addModeHeaderHint')) {
+      $('addModeHeaderHint').textContent = isListAdd
+        ? '常驻清单 · 支持选填截止日DDL置顶倒计时'
+        : '指定日期或周期提醒 · 默认全天随机时间';
+    }
+
     const freqSel = $('repeatFreqSelect');
     const detailPanel = $('repeatDetailPanel');
     const singleDdlRow = $('singleDdlRow');
@@ -304,9 +390,23 @@
     detailPanel.classList.toggle('hidden', !isRepeat);
     if (singleDdlRow) singleDdlRow.classList.toggle('hidden', isRepeat);
 
+    if ($('repeatIntervalBox')) $('repeatIntervalBox').classList.toggle('hidden', newRepeatFreq !== 'interval');
     $('repeatWeeklyBox').classList.toggle('hidden', newRepeatFreq !== 'weekly');
     $('repeatMonthlyBox').classList.toggle('hidden', newRepeatFreq !== 'monthly');
     $('repeatYearlyBox').classList.toggle('hidden', newRepeatFreq !== 'yearly');
+
+    if (newRepeatFreq === 'interval') {
+      if ($('intervalStepInput')) $('intervalStepInput').value = String(intervalStep);
+      if ($('intervalUnitSelect')) $('intervalUnitSelect').value = intervalUnit;
+      if ($('intervalStartDateInput')) {
+        if (!intervalStartDate) intervalStartDate = timelineDate || S.formatDateKey(Date.now());
+        $('intervalStartDateInput').value = intervalStartDate;
+      }
+      document.querySelectorAll('.interval-preset-btn').forEach((btn) => {
+        const match = Number(btn.dataset.intStep) === Number(intervalStep) && btn.dataset.intUnit === intervalUnit;
+        btn.classList.toggle('active', match);
+      });
+    }
 
     document.querySelectorAll('#weekdayPicker [data-wk]').forEach((btn) => {
       const wk = Number(btn.dataset.wk);
@@ -344,7 +444,53 @@
     }
   }
 
+  function stepIntervalDate(baseY, baseM, baseD, step, unit, k) {
+    if (unit === 'days') {
+      const d = new Date(baseY, baseM - 1, baseD + k * step);
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    }
+    if (unit === 'weeks') {
+      const d = new Date(baseY, baseM - 1, baseD + k * step * 7);
+      return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+    }
+    // months
+    const targetMonth = (baseM - 1) + k * step;
+    const tmp = new Date(baseY, targetMonth, 1);
+    const maxDay = new Date(tmp.getFullYear(), tmp.getMonth() + 1, 0).getDate();
+    const res = new Date(tmp.getFullYear(), tmp.getMonth(), Math.min(baseD, maxDay));
+    return res.getFullYear() + '-' + pad2(res.getMonth() + 1) + '-' + pad2(res.getDate());
+  }
+
   function generateRepeatDates() {
+    if (newRepeatFreq === 'interval') {
+      const sKey = intervalStartDate || timelineDate || S.formatDateKey(Date.now());
+      const sp = sKey.split('-').map(Number);
+      const baseY = sp[0], baseM = sp[1], baseD = sp[2];
+      const step = Math.max(1, Number(intervalStep) || 1);
+      const out = [];
+
+      if (newRepeatRange === 'short' && newRepeatEndDate) {
+        const ep = newRepeatEndDate.split('-').map(Number);
+        const endMs = new Date(ep[0], ep[1] - 1, ep[2], 23, 59, 59).getTime();
+        for (let k = 0; k < 180; k++) {
+          const dk = stepIntervalDate(baseY, baseM, baseD, step, intervalUnit, k);
+          const dp = dk.split('-').map(Number);
+          if (new Date(dp[0], dp[1] - 1, dp[2]).getTime() > endMs) break;
+          out.push(dk);
+        }
+      } else {
+        // 长期重复：按单位预生成合理期数（如每6个月预生成10期覆盖5年，每3个月生成20期覆盖5年）
+        let count = 12;
+        if (intervalUnit === 'months') count = Math.min(36, Math.max(10, Math.ceil(60 / step)));
+        else if (intervalUnit === 'weeks') count = Math.min(60, Math.max(12, Math.ceil(104 / step)));
+        else count = Math.min(90, Math.max(15, Math.ceil(180 / step)));
+        for (let k = 0; k < count; k++) {
+          out.push(stepIntervalDate(baseY, baseM, baseD, step, intervalUnit, k));
+        }
+      }
+      return out;
+    }
+
     const startObj = new Date();
     startObj.setHours(0, 0, 0, 0);
     let endObj = new Date(startObj.getTime());
@@ -385,6 +531,11 @@
 
   function buildRepeatSummaryLabel() {
     const rangeTxt = newRepeatRange === 'short' ? '短期' : '长期';
+    if (newRepeatFreq === 'interval') {
+      const step = Math.max(1, Number(intervalStep) || 1);
+      const uTxt = intervalUnit === 'months' ? '个月' : (intervalUnit === 'weeks' ? '周' : '天');
+      return `${rangeTxt}·每${step}${uTxt}`;
+    }
     if (newRepeatFreq === 'daily') return `${rangeTxt}·每天`;
     if (newRepeatFreq === 'weekly') {
       const wkNames = ['日', '一', '二', '三', '四', '五', '六'];
@@ -400,13 +551,21 @@
     return '';
   }
 
-  function openAddModal() {
+  function openAddModal(preferredMode) {
     if (filterCat !== 'all') newCatId = filterCat;
+    if (preferredMode === 'list' || preferredMode === 'schedule') {
+      addMode = preferredMode;
+    } else {
+      addMode = lastBrowseTab === 'list' ? 'list' : 'schedule';
+    }
+    const defDate = timelineDate || S.formatDateKey(Date.now());
+    if (!newDueDate) newDueDate = defDate;
+    if (!intervalStartDate) intervalStartDate = defDate;
     switchTab('add');
   }
 
   function closeAddModal() {
-    switchTab('todo');
+    switchTab(lastBrowseTab || 'todo');
   }
 
   function stepRepeatDateKey(baseDateKey, freq, stepIndex) {
@@ -426,19 +585,35 @@
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
 
-  function taskMatchesDate(t, dKey) {
-    if (!dKey) return true;
+  // 【📅 日程】匹配逻辑：
+  // 1) 当天有提醒日期 (t.dueDate === dKey)，无论是否设具体几点（含每6个月驱虫等全天提醒）
+  // 2) 或者当天实际完成了某项任务 (t.completedAt 落在 dKey)，包括从【📋 清单】里打勾完成的事项！
+  // 3) 若正在看「今天」的日程 (dKey === todayKey)，自动把过去日期里超期未完成、且未失效的日程提醒汇总展示在最上方，防止跨天漏看！
+  function taskMatchesScheduleDate(t, dKey) {
+    if (!dKey) {
+      return !!t.dueDate || !!t.completedAt;
+    }
     if (t.dueDate === dKey) return true;
-    if (t.createdAt && S.formatDateKey(t.createdAt) === dKey) return true;
     if (t.completedAt && S.formatDateKey(t.completedAt) === dKey) return true;
+    const todayKey = S.formatDateKey(Date.now());
+    if (dKey === todayKey && !isListTask(t) && t.dueDate && t.dueDate < todayKey && !t.completedAt && !t.expiredAt) {
+      return true;
+    }
     return false;
   }
 
   function renderTaskList() {
+    const isListView = activeTab === 'list';
     let list = activeTasks();
-    if (timelineDate) {
-      list = list.filter((t) => taskMatchesDate(t, timelineDate));
+
+    if (isListView) {
+      // 【📋 清单】展示所有归属待办清单的事项（含带 DDL 置顶事项 + 无日期长期事项）
+      list = list.filter((t) => isListTask(t));
+    } else {
+      // 【📅 日程】展示所选日期的日程提醒 + 当天截止的清单DDL + 当天完成的事项 + 今日视图下的超期未完日程
+      list = list.filter((t) => taskMatchesScheduleDate(t, timelineDate));
     }
+
     if (filterCat !== 'all') list = list.filter((t) => t.categoryId === filterCat);
     if (filterStatus === 'open') list = list.filter((t) => !t.completedAt && !t.expiredAt);
     if (filterStatus === 'done') list = list.filter((t) => !!t.completedAt);
@@ -452,18 +627,39 @@
       );
     }
 
+    const todayKey = S.formatDateKey(Date.now());
     const banner = $('selectedDateBanner');
     if (banner) {
-      const todayKey = S.formatDateKey(Date.now());
       banner.classList.remove('hidden');
-      if (timelineDate) {
+      if (isListView) {
+        const allListTasks = activeTasks().filter((t) => isListTask(t));
+        const openListCnt = allListTasks.filter((t) => !t.completedAt && !t.expiredAt).length;
+        const ddlListCnt = allListTasks.filter((t) => !t.completedAt && !t.expiredAt && !!t.dueDate).length;
+        const doneListCnt = allListTasks.filter((t) => !!t.completedAt).length;
+        $('selectedDateText').textContent = `📋 待办清单 · 待办 ${openListCnt} 项${ddlListCnt ? ` (含 ${ddlListCnt} 项DDL置顶)` : ''} · 已完 ${doneListCnt} 项`;
+        if ($('selectedDateSub')) {
+          $('selectedDateSub').textContent = '点右侧 ☆ 可星标置顶 · 有DDL自动置顶倒计时 · 完成后自动记入当日【日程】';
+        }
+        $('exitDateFilterBtn').textContent = '+ 记入清单';
+      } else if (timelineDate) {
         const isToday = timelineDate === todayKey;
         const curY = String(new Date().getFullYear()) + '-';
         const shortD = timelineDate.startsWith(curY) ? timelineDate.slice(5) : timelineDate;
-        $('selectedDateText').textContent = `${isToday ? '今日日程' : '已选日期'} ${shortD} · 共 ${list.length} 项`;
-        $('exitDateFilterBtn').textContent = '全部事项';
+        const overdueCnt = isToday
+          ? list.filter((t) => !t.completedAt && !t.expiredAt && t.dueDate && t.dueDate < todayKey).length
+          : 0;
+        $('selectedDateText').textContent = `${isToday ? '📅 今日日程' : '📅 已选日程'} ${shortD} · 共 ${list.length} 项${overdueCnt ? ` (⚠️含 ${overdueCnt} 项超期未完)` : ''}`;
+        if ($('selectedDateSub')) {
+          $('selectedDateSub').textContent = isToday
+            ? '自动汇总超期未完提醒 · 含当日提醒与今日完成的清单事项'
+            : '含当日提醒待办（全天/定时）与当天完成的清单事项';
+        }
+        $('exitDateFilterBtn').textContent = '全部日程';
       } else {
-        $('selectedDateText').textContent = `全部事项 · 共 ${list.length} 项`;
+        $('selectedDateText').textContent = `📅 全部日程与完成记录 · 共 ${list.length} 项`;
+        if ($('selectedDateSub')) {
+          $('selectedDateSub').textContent = '按提醒日期排列所有日程及历史完成足迹';
+        }
         $('exitDateFilterBtn').textContent = '回到今天';
       }
     }
@@ -473,10 +669,20 @@
       const rA = rank(a), rB = rank(b);
       if (rA !== rB) return rA - rB;
       if (rA === 0) {
+        // 1. 超期未完成的日程提醒置顶最前
+        const aOverdue = !!(a.dueDate && a.dueDate < todayKey);
+        const bOverdue = !!(b.dueDate && b.dueDate < todayKey);
+        if (aOverdue !== bOverdue) return aOverdue ? -1 : 1;
+        // 2. 星标置顶 (⭐) 优先
+        const aStar = !!a.starred;
+        const bStar = !!b.starred;
+        if (aStar !== bStar) return aStar ? -1 : 1;
+        // 3. 有日期/DDL 优先，按日期升序
         const aHasDue = !!a.dueDate;
         const bHasDue = !!b.dueDate;
         if (aHasDue !== bHasDue) return aHasDue ? -1 : 1;
         if (aHasDue && a.dueDate !== b.dueDate) return a.dueDate < b.dueDate ? -1 : 1;
+        if (a.dueTime && b.dueTime && a.dueTime !== b.dueTime) return a.dueTime < b.dueTime ? -1 : 1;
         return (b.createdAt || 0) - (a.createdAt || 0);
       }
       if (rA === 1) return (b.completedAt || 0) - (a.completedAt || 0);
@@ -485,9 +691,11 @@
 
     const box = $('taskList');
     if (!list.length) {
-      const emptyTip = timelineDate
-        ? `${timelineDate} 当天暂无事项，点上方「查看全部事项」或下方「+ 添加」记一笔吧`
-        : '当前筛选下暂无事项，点击下方胶囊栏「+ 添加」记下一件事吧';
+      const emptyTip = isListView
+        ? '当前【待办清单】暂无事项，点下方「+ 添加」记下不限日期的待办吧'
+        : (timelineDate
+          ? `${timelineDate} 当天暂无日程提醒或完成记录，点上方「全部日程」或下方「+ 添加」吧`
+          : '当前筛选下暂无日程事项，点击下方胶囊栏「+ 添加」新建提醒吧');
       box.innerHTML = `<div class="glass-card empty-box">
         <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="opacity:0.48">
           <circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/>
@@ -497,11 +705,11 @@
       return;
     }
 
-    const todayKey = S.formatDateKey(Date.now());
     const nowMs = Date.now();
     box.innerHTML = list.map((t) => {
       const done = !!t.completedAt;
       const expired = !done && !!t.expiredAt;
+      const isOverdue = !done && !expired && !!t.dueDate && t.dueDate < todayKey;
       const cat = getCat(t.categoryId);
       const dur = done ? S.formatDuration(t.createdAt, t.completedAt) : '';
       const waitDays = (!done && !expired && t.createdAt) ? Math.floor((nowMs - t.createdAt) / 86400000) : 0;
@@ -510,6 +718,9 @@
       const checkSvg = expired
         ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`
         : `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+      const starSvg = t.starred
+        ? `<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.6"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`
+        : `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
 
       return `<div class="task-swipe-wrap" data-swipe-id="${esc(t.id)}">
         <div class="swipe-bg">
@@ -529,13 +740,18 @@
           <div class="task-body">
             <div class="task-top">
               <div class="task-title">${esc(t.title)}</div>
+              <button type="button" class="star-btn ${t.starred ? 'active' : ''}" data-star-id="${esc(t.id)}" aria-label="星标置顶" title="${t.starred ? '取消星标置顶' : '设为星标置顶'}">
+                ${starSvg}
+              </button>
             </div>
             ${t.note ? `<div class="task-note"><span class="task-note-tag">创建备注:</span>${esc(t.note)}</div>` : ''}
             ${t.completeNote ? `<div class="task-note"><span class="task-note-tag">完成备注:</span>${esc(t.completeNote)}</div>` : ''}
             <div class="time-meta-row">
               <span class="meta-badge badge-cat"><span class="cat-dot" style="background:${esc(cat.color)}"></span>${esc(cat.name)}</span>
+              ${(!done && !expired && t.starred) ? `<span class="meta-badge badge-starred">⭐ 置顶</span>` : ''}
               ${t.repeatTag ? `<span class="meta-badge badge-created">${esc(t.repeatTag)}</span>` : ''}
               ${ddlBadge}
+              ${isOverdue ? `<button type="button" class="postpone-mini-btn" data-postpone-today="${esc(t.id)}">↪ 顺延至今天</button>` : ''}
               <span class="meta-badge badge-created">创建 ${esc(S.formatShortTime(t.createdAt))}</span>
               ${(!done && !expired && !t.dueDate && waitDays >= 1) ? `<span class="meta-badge badge-cat">已记下 ${waitDays}天</span>` : ''}
               ${expired ? `<span class="meta-badge badge-expired">已失效 ${esc(S.formatShortTime(t.expiredAt))}</span>` : ''}
@@ -550,14 +766,14 @@
 
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
+  // 日历圆点仅标记两类：1. 有日程提醒(ddl)  2. 已完成(finish，含从清单打勾完成的事项)
   function buildDayMap() {
     const dayMap = new Map();
     const ensureDay = (k) => {
-      if (!dayMap.has(k)) dayMap.set(k, { ddl: 0, create: 0, finish: 0 });
+      if (!dayMap.has(k)) dayMap.set(k, { ddl: 0, finish: 0 });
       return dayMap.get(k);
     };
     activeTasks().forEach((t) => {
-      if (t.createdAt) ensureDay(S.formatDateKey(t.createdAt)).create++;
       if (t.completedAt) ensureDay(S.formatDateKey(t.completedAt)).finish++;
       if (t.dueDate && !t.completedAt && !t.expiredAt) ensureDay(t.dueDate).ddl++;
     });
@@ -603,13 +819,12 @@
       const dKey = y + '-' + pad2(m + 1) + '-' + pad2(d);
       const isOther = !calCollapsed && (m !== calMonth);
       const info = dayMap.get(dKey);
-      const hasData = !!(info && (info.ddl || info.create || info.finish));
+      const hasData = !!(info && (info.ddl || info.finish));
 
       let dots = '';
       if (info) {
-        if (info.ddl > 0) dots += '<i class="cal-dot ddl" title="有待办DDL"></i>';
-        if (info.create > 0) dots += '<i class="cal-dot create" title="有新建记录"></i>';
-        if (info.finish > 0) dots += '<i class="cal-dot finish" title="有完成记录"></i>';
+        if (info.ddl > 0) dots += '<i class="cal-dot ddl" title="有日程提醒"></i>';
+        if (info.finish > 0) dots += '<i class="cal-dot finish" title="有完成事项"></i>';
       }
 
       const cls = [
@@ -660,6 +875,70 @@
     renderCalendar();
   }
 
+  const DEFAULT_DOCK_ORDER = ['todo', 'list', 'add', 'settings'];
+  const NAV_TAB_META = {
+    todo: {
+      dockLabel: '日程',
+      sideLabel: '日程提醒',
+      outlineSvg: '<svg class="nav-ico-outline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="3.5"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+      filledSvg: '<svg class="nav-ico-filled" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2a1 1 0 0 1 1 1v1h8V3a1 1 0 1 1 2 0v1h1.5A3.5 3.5 0 0 1 23 7.5v12A3.5 3.5 0 0 1 19.5 23h-15A3.5 3.5 0 0 1 1 19.5v-12A3.5 3.5 0 0 1 4.5 4H6V3a1 1 0 0 1 1-1zm-3.8 8v9.5c0 .72.58 1.3 1.3 1.3h15c.72 0 1.3-.58 1.3-1.3V10H3.2zm4.8 3.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm4 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm4 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z"/></svg>'
+    },
+    list: {
+      dockLabel: '清单',
+      sideLabel: '待办清单',
+      outlineSvg: '<svg class="nav-ico-outline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3.5"/><line x1="8.5" y1="8.5" x2="15.5" y2="8.5"/><line x1="8.5" y1="12.5" x2="15.5" y2="12.5"/><line x1="8.5" y1="16.5" x2="13" y2="16.5"/></svg>',
+      filledSvg: '<svg class="nav-ico-filled" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7.5 2h9A3.5 3.5 0 0 1 20 5.5v13a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 18.5v-13A3.5 3.5 0 0 1 7.5 2zm1 5.5a1 1 0 0 0 0 2h7a1 1 0 1 0 0-2h-7zm0 4a1 1 0 0 0 0 2h7a1 1 0 1 0 0-2h-7zm0 4a1 1 0 0 0 0 2h4.5a1 1 0 1 0 0-2H8.5z"/></svg>'
+    },
+    add: {
+      dockLabel: '添加',
+      sideLabel: '添加新事项',
+      outlineSvg: '<svg class="nav-ico-outline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>',
+      filledSvg: '<svg class="nav-ico-filled" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 5a1.1 1.1 0 0 0-1.1 1.1v2.8H8.1a1.1 1.1 0 1 0 0 2.2h2.8v2.8a1.1 1.1 0 1 0 2.2 0v-2.8h2.8a1.1 1.1 0 1 0 0-2.2h-2.8V8.1A1.1 1.1 0 0 0 12 7z"/></svg>'
+    },
+    settings: {
+      dockLabel: '我的',
+      sideLabel: '我的',
+      outlineSvg: '<svg class="nav-ico-outline" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+      filledSvg: '<svg class="nav-ico-filled" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7.2" r="4.5"/><path d="M4 20.2C4 16.5 7.3 14 12 14s8 2.5 8 6.2a1.3 1.3 0 0 1-1.3 1.3H5.3A1.3 1.3 0 0 1 4 20.2z"/></svg>'
+    }
+  };
+
+  function getDockOrder() {
+    const raw = Array.isArray(cfg.dockOrder) ? cfg.dockOrder : [];
+    const valid = raw.filter((k, idx) => NAV_TAB_META[k] && raw.indexOf(k) === idx);
+    DEFAULT_DOCK_ORDER.forEach((k) => {
+      if (!valid.includes(k)) valid.push(k);
+    });
+    return valid;
+  }
+
+  function renderNavBars() {
+    const order = getDockOrder();
+    const dockEl = $('bottomDock');
+    if (dockEl) {
+      dockEl.innerHTML = order.map((k) => {
+        const m = NAV_TAB_META[k];
+        const act = activeTab === k ? 'active' : '';
+        return `<button type="button" class="dock-tab ${act}" data-tab="${k}">
+          ${m.outlineSvg}${m.filledSvg}
+          ${esc(m.dockLabel)}
+        </button>`;
+      }).join('');
+    }
+    const sideNavEl = $('sideNavTabs');
+    if (sideNavEl) {
+      sideNavEl.innerHTML = order.map((k) => {
+        const m = NAV_TAB_META[k];
+        const act = activeTab === k ? 'active' : '';
+        return `<button type="button" class="side-nav-btn ${act}" data-tab="${k}">
+          <span class="side-nav-left">
+            ${m.outlineSvg}${m.filledSvg}
+            ${esc(m.sideLabel)}
+          </span>
+        </button>`;
+      }).join('');
+    }
+  }
   function renderSettings() {
     const tasks = activeTasks();
     const nowObj = new Date();
@@ -673,6 +952,21 @@
     $('statMonthDone').textContent = monthDone;
     $('statTotalAll').textContent = tasks.length;
     $('myStatsSub').textContent = `当前待办 ${openCnt} 项 · 累计已完成 ${doneTasks.length} 项`;
+
+    const orderEl = $('dockOrderConfigList');
+    if (orderEl) {
+      const order = getDockOrder();
+      orderEl.innerHTML = order.map((k) => {
+        const m = NAV_TAB_META[k];
+        return `<div class="dock-drag-pill" data-drag-dock="${k}">
+          <span class="dock-drag-grip">⋮⋮</span>${m.outlineSvg}<span>${esc(m.dockLabel)}</span>
+        </div>`;
+      }).join('');
+    }
+    const curStart = cfg.startPage || 'todo';
+    document.querySelectorAll('#startPageChips [data-start-page]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.startPage === curStart);
+    });
 
     $('syncModeSelect').value = cfg.mode || 'gitee';
     $('giteeBox').classList.toggle('hidden', cfg.mode === 'server');
@@ -695,13 +989,15 @@
     const linksEl = $('quickLinksList');
     if (linksEl) {
       const p = 'https:/';
-      const memoLinks = [
-        { name: '时光待办网页版（新设备打开 / 添加到主屏幕）', url: [p, 'bibubibu1106.github.io', 'timetrace', ''].join('/') },
-        { name: 'GitHub 界面代码仓库', url: [p, 'github.com', 'Bibubibu1106', 'timetrace'].join('/') },
-        { name: '码云 Gitee 私人令牌管理页', url: [p, 'gitee.com', 'profile', 'personal_access_tokens'].join('/') },
-        { name: '码云 Gitee 我的云端代码片段', url: [p, 'gitee.com', 'dashboard', 'codes'].join('/') }
+      const defaultLinks = [
+        { name: '时光待办网页版（在线访问 / 添加到主屏幕）', url: [p, 'bibubibu1106.github.io', 'timetrace', ''].join('/'), builtin: true },
+        { name: '时光待办 GitHub 开源项目仓库', url: [p, 'github.com', 'Bibubibu1106', 'timetrace'].join('/'), builtin: true },
+        { name: '码云 Gitee 私人令牌管理页（各自登录管理自己的 Token）', url: [p, 'gitee.com', 'profile', 'personal_access_tokens'].join('/'), builtin: true },
+        { name: '码云 Gitee 云端代码片段（各自查看自己的云同步数据）', url: [p, 'gitee.com', 'dashboard', 'codes'].join('/'), builtin: true }
       ];
-      linksEl.innerHTML = memoLinks.map((lk) => `
+      const userLinks = Array.isArray(cfg.customLinks) ? cfg.customLinks : [];
+      const memoLinks = defaultLinks.concat(userLinks);
+      linksEl.innerHTML = memoLinks.map((lk, idx) => `
         <div class="link-row">
           <div class="link-info">
             <div class="link-name">${esc(lk.name)}</div>
@@ -710,6 +1006,7 @@
           <div class="link-actions">
             <button type="button" class="link-mini-btn" data-copy-url="${esc(lk.url)}">复制</button>
             <button type="button" class="link-mini-btn" data-open-url="${esc(lk.url)}">打开</button>
+            ${!lk.builtin ? `<button type="button" class="link-mini-btn" style="color:var(--danger)" data-del-link="${idx - defaultLinks.length}">删除</button>` : ''}
           </div>
         </div>
       `).join('');
@@ -777,10 +1074,22 @@
 
   function switchTab(tab) {
     if (tab === 'timeline') tab = 'todo';
+    if (tab === 'todo' || tab === 'list') {
+      lastBrowseTab = tab;
+    } else if (tab === 'add') {
+      addMode = lastBrowseTab === 'list' ? 'list' : 'schedule';
+      const defDate = timelineDate || S.formatDateKey(Date.now());
+      if (!newDueDate) newDueDate = defDate;
+      if (!intervalStartDate) intervalStartDate = defDate;
+    }
     activeTab = tab;
-    ['todo', 'add', 'settings'].forEach((k) => {
-      if ($('view-' + k)) $('view-' + k).classList.toggle('hidden', k !== tab);
-      document.querySelectorAll(`[data-tab="${k}"]`).forEach((btn) => btn.classList.toggle('active', k === tab));
+    const isTaskView = (tab === 'todo' || tab === 'list');
+    if ($('view-todo')) $('view-todo').classList.toggle('hidden', !isTaskView);
+    if ($('calendarCard')) $('calendarCard').classList.toggle('hidden', tab !== 'todo');
+    if ($('view-add')) $('view-add').classList.toggle('hidden', tab !== 'add');
+    if ($('view-settings')) $('view-settings').classList.toggle('hidden', tab !== 'settings');
+    document.querySelectorAll('[data-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
     });
     renderAll();
   }
@@ -788,11 +1097,20 @@
   function syncModalPickerState() {
     const hasDue = !!$('editDueDate').value;
     const hasDone = !!$('editCompletedAt').value;
+    const kind = ($('editTaskKindSelect') && $('editTaskKindSelect').value) || 'schedule';
+    if ($('editDueDateLbl')) {
+      $('editDueDateLbl').textContent = kind === 'list' ? '截止DDL' : '提醒日期';
+    }
+    if ($('editDuePlaceholder')) {
+      $('editDuePlaceholder').textContent = kind === 'list'
+        ? '不设 DDL（属无期清单 · 点击可设截止日）'
+        : '点击设置日程提醒日期';
+    }
     $('dueFieldWrap').classList.toggle('is-empty', !hasDue);
     $('clearEditDueBtn').classList.toggle('hidden', !hasDue);
     if ($('editClockTriggerBtn') && $('editClockTriggerText') && $('clearEditTimeBtn')) {
       $('editClockTriggerBtn').classList.toggle('is-empty', !editDueTime);
-      $('editClockTriggerText').textContent = editDueTime ? editDueTime : '无时间（点击打开钟表选时）';
+      $('editClockTriggerText').textContent = editDueTime ? ('提醒时间 ' + editDueTime) : '全天 · 时间随机（点击可选具体几点）';
       $('clearEditTimeBtn').classList.toggle('hidden', !editDueTime);
     }
     $('doneFieldWrap').classList.toggle('is-empty', !hasDone);
@@ -810,17 +1128,23 @@
       `<option value="${esc(c.id)}" ${c.id === t.categoryId ? 'selected' : ''}>${esc(c.name)}</option>`
     ).join('');
     $('editStatusSelect').value = t.completedAt ? 'done' : (t.expiredAt ? 'expired' : 'open');
+    if ($('editTaskKindSelect')) {
+      $('editTaskKindSelect').value = isListTask(t) ? 'list' : 'schedule';
+    }
     $('editDueDate').value = t.dueDate || '';
     editDueTime = t.dueTime || '';
     $('editCreatedAt').value = S.toDatetimeLocal(t.createdAt);
     $('editCompletedAt').value = t.completedAt ? S.toDatetimeLocal(t.completedAt) : '';
     syncModalPickerState();
 
-    const ddlDesc = t.dueDate
-      ? ('DDL ' + esc(t.dueDate) + (t.dueTime ? (' ' + esc(t.dueTime)) : ''))
-      : (t.dueTime ? ('每日时刻 ' + esc(t.dueTime)) : '无时间 · 无DDL');
+    const listFlag = isListTask(t);
+    const ddlDesc = listFlag
+      ? (t.dueDate
+        ? ('🔥 待办清单（带 DDL 截止日 ' + esc(t.dueDate) + ' · 置顶倒计时并同步日历）')
+        : '📋 待办清单（无固定日期 · 完成后记入当日日程）')
+      : ('📅 日程提醒 · ' + esc(t.dueDate || '') + (t.dueTime ? (' ' + esc(t.dueTime)) : '（全天·时间随机）'));
     let lines = `<div class="detail-line"><span class="detail-k">创建记录</span><span class="detail-v">${esc(S.formatFullTime(t.createdAt))}</span></div>`;
-    lines += `<div class="detail-line"><span class="detail-k">时间设置</span><span class="detail-v">${ddlDesc}</span></div>`;
+    lines += `<div class="detail-line"><span class="detail-k">归属类型</span><span class="detail-v">${ddlDesc}</span></div>`;
     if (t.repeatTag) {
       lines += `<div class="detail-line"><span class="detail-k">周期标记</span><span class="detail-v">${esc(t.repeatTag)}</span></div>`;
     }
@@ -857,11 +1181,13 @@
   }
 
   function renderAll() {
-    const openCnt = activeTasks().filter((t) => !t.completedAt && !t.expiredAt).length;
+    const openSchedCnt = activeTasks().filter((t) => !isListTask(t) && !t.completedAt && !t.expiredAt).length;
+    const openListCnt = activeTasks().filter((t) => isListTask(t) && !t.completedAt && !t.expiredAt).length;
     const doneCnt = activeTasks().filter((t) => !!t.completedAt).length;
-    const subText = `待办 ${openCnt} 项 · 已完成 ${doneCnt} 项`;
+    const subText = `日程 ${openSchedCnt} · 清单 ${openListCnt} · 已完 ${doneCnt}`;
     $('brandSubtitle').textContent = subText;
     if ($('sideBrandSub')) $('sideBrandSub').textContent = subText;
+    renderNavBars();
     renderComposerCats();
     renderNewDdlPill();
     renderRepeatControls();
@@ -883,10 +1209,10 @@
     } else {
       updateSyncBadge('', '本地模式');
     }
-    if (cfg.startPage === 'add') {
-      switchTab('add');
+    if (cfg.startPage === 'add' || cfg.startPage === 'list') {
+      switchTab(cfg.startPage);
     } else {
-      renderAll();
+      switchTab('todo');
     }
 
     // 1. 软键盘弹起时自动隐藏底部胶囊栏，绝不随键盘上移遮挡输入视线
@@ -926,6 +1252,18 @@
 
     if ($('cancelAddModalBtn')) $('cancelAddModalBtn').addEventListener('click', closeAddModal);
 
+    // 顶部「📅 日程提醒 vs 📋 待办清单」模式切换
+    document.querySelectorAll('[data-add-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        addMode = btn.dataset.addMode === 'list' ? 'list' : 'schedule';
+        if (addMode === 'schedule' && !newDueDate) {
+          newDueDate = timelineDate || S.formatDateKey(Date.now());
+        }
+        renderNewDdlPill();
+        renderRepeatControls();
+      });
+    });
+
     $('newDueInput').addEventListener('change', (e) => {
       newDueDate = e.target.value || '';
       renderNewDdlPill();
@@ -936,9 +1274,68 @@
         try { inp.showPicker(); } catch (err) {}
       }
     });
+    if ($('quickTodayDueBtn')) {
+      $('quickTodayDueBtn').addEventListener('click', () => {
+        newDueDate = S.formatDateKey(Date.now());
+        renderNewDdlPill();
+      });
+    }
+    if ($('quickTmrDueBtn')) {
+      $('quickTmrDueBtn').addEventListener('click', () => {
+        newDueDate = S.formatDateKey(Date.now() + 86400000);
+        renderNewDdlPill();
+      });
+    }
     $('clearNewDdlBtn').addEventListener('click', () => {
       newDueDate = '';
       renderNewDdlPill();
+    });
+
+    if ($('newListDdlInput')) {
+      $('newListDdlInput').addEventListener('change', (e) => {
+        newListDdl = e.target.value || '';
+        renderNewDdlPill();
+      });
+    }
+    if ($('newListDdlWrap')) {
+      $('newListDdlWrap').addEventListener('click', () => {
+        const inp = $('newListDdlInput');
+        if (inp && typeof inp.showPicker === 'function') {
+          try { inp.showPicker(); } catch (err) {}
+        }
+      });
+    }
+    if ($('clearNewListDdlBtn')) {
+      $('clearNewListDdlBtn').addEventListener('click', () => {
+        newListDdl = '';
+        renderNewDdlPill();
+      });
+    }
+
+    // 自定义间隔重复（每隔 N 个月 / 周 / 天，如每6个月驱虫）事件绑定
+    if ($('intervalStepInput')) {
+      $('intervalStepInput').addEventListener('input', (e) => {
+        intervalStep = Math.max(1, Number(e.target.value) || 1);
+        renderRepeatControls();
+      });
+    }
+    if ($('intervalUnitSelect')) {
+      $('intervalUnitSelect').addEventListener('change', (e) => {
+        intervalUnit = e.target.value || 'months';
+        renderRepeatControls();
+      });
+    }
+    if ($('intervalStartDateInput')) {
+      $('intervalStartDateInput').addEventListener('change', (e) => {
+        intervalStartDate = e.target.value || S.formatDateKey(Date.now());
+      });
+    }
+    document.querySelectorAll('.interval-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        intervalStep = Number(btn.dataset.intStep) || 6;
+        intervalUnit = btn.dataset.intUnit || 'months';
+        renderRepeatControls();
+      });
     });
 
     $('newClockTriggerBtn').addEventListener('click', () => openClockPicker('new'));
@@ -1094,8 +1491,34 @@
       if (!title) { showToast('请输入事项名称'); return; }
       const initNote = ($('newTaskNoteInput').value || '').trim();
       const now = Date.now();
+      let targetJumpTab = 'todo';
 
-      if (newRepeatFreq !== 'none') {
+      if (addMode === 'list') {
+        // 模式 B：📋 待办清单（默认无DDL，可选填截止日DDL置顶倒计时并同步日历截止日）
+        const listDdl = newListDdl || null;
+        store.tasks.unshift({
+          id: S.uid('task'),
+          title,
+          note: initNote,
+          completeNote: '',
+          categoryId: newCatId,
+          taskKind: 'list',
+          dueDate: listDdl,
+          dueTime: null,
+          repeatSeriesId: null,
+          repeatTag: null,
+          createdAt: now,
+          completedAt: null,
+          expiredAt: null,
+          updatedAt: now,
+          deletedAt: null
+        });
+        targetJumpTab = 'list';
+        showToast(listDdl
+          ? `已加入【待办清单】置顶 (DDL ${listDdl}) · 并同步至日历截止日`
+          : '已加入【待办清单】· 完成后将自动记入当日日程');
+      } else if (newRepeatFreq !== 'none') {
+        // 模式 A1：📅 周期重复日程提醒（含每6个月驱虫等自定义间隔）
         const dates = generateRepeatDates();
         if (!dates.length) {
           showToast('所选结束日期范围内没有匹配的重复日期');
@@ -1116,6 +1539,7 @@
             note: initNote,
             completeNote: '',
             categoryId: newCatId,
+            taskKind: 'schedule',
             dueDate: dates[i],
             dueTime: newDueTime || null,
             repeatSeriesId: seriesId,
@@ -1127,15 +1551,23 @@
             deletedAt: null
           });
         }
-        showToast(`已生成 ${dates.length} 期「${summaryLbl}」待办`);
+        timelineDate = dates[0];
+        const fp = dates[0].split('-').map(Number);
+        calYear = fp[0]; calMonth = fp[1] - 1;
+        calCursorDate = new Date(fp[0], fp[1] - 1, fp[2]);
+        targetJumpTab = 'todo';
+        showToast(`已生成 ${dates.length} 期「${summaryLbl}」日程提醒`);
       } else {
+        // 模式 A2：📅 单次日程提醒（若未选日期则默认所选日历日期或今天）
+        const finalDueDate = newDueDate || timelineDate || S.formatDateKey(now);
         store.tasks.unshift({
           id: S.uid('task'),
           title,
           note: initNote,
           completeNote: '',
           categoryId: newCatId,
-          dueDate: newDueDate || null,
+          taskKind: 'schedule',
+          dueDate: finalDueDate,
           dueTime: newDueTime || null,
           repeatSeriesId: null,
           repeatTag: null,
@@ -1145,19 +1577,24 @@
           updatedAt: now,
           deletedAt: null
         });
-        showToast('已记下事项 · ' + (newDueDate ? ('DDL ' + newDueDate) : '无时间 · 不重复'));
+        timelineDate = finalDueDate;
+        const fp = finalDueDate.split('-').map(Number);
+        calYear = fp[0]; calMonth = fp[1] - 1;
+        calCursorDate = new Date(fp[0], fp[1] - 1, fp[2]);
+        targetJumpTab = 'todo';
+        showToast('已添加日程提醒 · ' + finalDueDate + (newDueTime ? (' ' + newDueTime) : '（全天·时间随机）'));
       }
 
       $('newTaskInput').value = '';
       $('newTaskNoteInput').value = '';
-      newDueDate = '';
+      newDueDate = timelineDate || S.formatDateKey(Date.now());
+      newListDdl = '';
       newDueTime = '';
       newRepeatFreq = 'none';
       newRepeatRange = 'long';
       newRepeatEndDate = '';
-      closeAddModal();
       S.saveStore(store);
-      renderAll();
+      switchTab(targetJumpTab);
       scheduleAutoSync();
     });
 
@@ -1176,7 +1613,23 @@
       t.updatedAt = now;
       S.saveStore(store);
       renderAll();
-      showToast(t.completedAt ? ('已完成 · 时隔 ' + S.formatDuration(t.createdAt, t.completedAt)) : '已恢复为待办');
+      if (t.completedAt) {
+        const extra = isListTask(t) ? ' · 已同步记入今日【日程】' : '';
+        showToast(
+          '已完成 · 时隔 ' + S.formatDuration(t.createdAt, t.completedAt) + extra,
+          '+ 写完成备注',
+          () => {
+            openTaskModal(t.id);
+            setTimeout(() => {
+              const inp = $('editCompleteNote');
+              if (inp) inp.focus();
+            }, 90);
+          },
+          { primary: true }
+        );
+      } else {
+        showToast('已恢复为待办');
+      }
       scheduleAutoSync();
     }
 
@@ -1220,22 +1673,43 @@
       t.updatedAt = now;
       S.saveStore(store);
       renderAll();
+      const undoSingle = () => {
+        t.deletedAt = null;
+        t.updatedAt = Date.now();
+        S.saveStore(store);
+        renderAll();
+        showToast('已撤销删除，事项已恢复');
+        scheduleAutoSync();
+      };
       if (t.repeatSeriesId) {
         const rem = activeTasks().filter((x) => x.repeatSeriesId === t.repeatSeriesId);
         if (rem.length > 0) {
-          showToast('已删本期', `一键删整组剩余${rem.length}期`, () => {
-            const ts = Date.now();
-            rem.forEach((x) => { x.deletedAt = ts; x.updatedAt = ts; });
-            S.saveStore(store);
-            renderAll();
-            showToast(`已一键清空整组剩余 ${rem.length} 期事项`);
-            scheduleAutoSync();
+          showToast('已删本期', '撤销删除', undoSingle, {
+            primary: true,
+            secondLabel: `删整组(${rem.length}期)`,
+            onSecond: () => {
+              const ts = Date.now();
+              rem.forEach((x) => { x.deletedAt = ts; x.updatedAt = ts; });
+              S.saveStore(store);
+              renderAll();
+              showToast(`已清空整组 ${rem.length + 1} 期`, '撤销整组删除', () => {
+                const uTs = Date.now();
+                t.deletedAt = null;
+                t.updatedAt = uTs;
+                rem.forEach((x) => { x.deletedAt = null; x.updatedAt = uTs; });
+                S.saveStore(store);
+                renderAll();
+                showToast('已恢复整组重复事项');
+                scheduleAutoSync();
+              }, { primary: true });
+              scheduleAutoSync();
+            }
           });
           scheduleAutoSync();
           return;
         }
       }
-      showToast('已删除「' + (t.title || '').slice(0, 10) + '」');
+      showToast('已删除「' + (t.title || '').slice(0, 10) + '」', '撤销删除', undoSingle, { primary: true });
       scheduleAutoSync();
     }
 
@@ -1248,7 +1722,7 @@
       let startX = 0, startY = 0, curDx = 0, lockedAxis = '';
 
       function onStart(clientX, clientY, target) {
-        if (target.closest('.check-btn')) return;
+        if (target.closest('.check-btn') || target.closest('.star-btn') || target.closest('.postpone-mini-btn')) return;
         const w = target.closest('.task-swipe-wrap');
         if (!w) return;
         wrap = w;
@@ -1357,7 +1831,7 @@
       const fCatBtn = e.target.closest('[data-filter-cat]');
       if (fCatBtn) {
         filterCat = fCatBtn.dataset.filterCat;
-        if (activeTab !== 'todo') switchTab('todo');
+        if (activeTab !== 'todo' && activeTab !== 'list') switchTab(lastBrowseTab || 'todo');
         else { renderFilterCats(); renderTaskList(); }
         return;
       }
@@ -1374,6 +1848,37 @@
       if (toggleBtn) {
         e.stopPropagation();
         toggleTaskCompleteById(toggleBtn.dataset.toggleId);
+        return;
+      }
+
+      const starBtn = e.target.closest('[data-star-id]');
+      if (starBtn) {
+        e.stopPropagation();
+        const t = store.tasks.find((x) => x.id === starBtn.dataset.starId);
+        if (t) {
+          t.starred = !t.starred;
+          t.updatedAt = Date.now();
+          S.saveStore(store);
+          renderAll();
+          showToast(t.starred ? '⭐ 已设为星标置顶' : '已取消星标置顶');
+          scheduleAutoSync();
+        }
+        return;
+      }
+
+      const postponeBtn = e.target.closest('[data-postpone-today]');
+      if (postponeBtn) {
+        e.stopPropagation();
+        const t = store.tasks.find((x) => x.id === postponeBtn.dataset.postponeToday);
+        if (t) {
+          const todayKey = S.formatDateKey(Date.now());
+          t.dueDate = todayKey;
+          t.updatedAt = Date.now();
+          S.saveStore(store);
+          renderAll();
+          showToast('已将该事项顺延至今天 (' + todayKey + ')');
+          scheduleAutoSync();
+        }
         return;
       }
 
@@ -1427,6 +1932,18 @@
         return;
       }
 
+      const delLinkBtn = e.target.closest('[data-del-link]');
+      if (delLinkBtn) {
+        const idx = Number(delLinkBtn.dataset.delLink);
+        if (Array.isArray(cfg.customLinks) && idx >= 0 && idx < cfg.customLinks.length) {
+          cfg.customLinks.splice(idx, 1);
+          S.saveConfig(cfg);
+          renderSettings();
+          showToast('已删除该自定义网址');
+        }
+        return;
+      }
+
       const recolorChip = e.target.closest('[data-recolor-cat]');
       if (recolorChip) {
         const c = store.categories.find((x) => x.id === recolorChip.dataset.recolorCat);
@@ -1452,12 +1969,16 @@
       if (e.key === 'Escape') {
         if ($('clockModal') && $('clockModal').classList.contains('open')) { closeClockPicker(); return; }
         if ($('taskModal') && $('taskModal').classList.contains('open')) { closeTaskModal(); return; }
-        if (activeTab === 'add') { switchTab('todo'); return; }
+        if (activeTab === 'add') { closeAddModal(); return; }
       }
       const tag = (document.activeElement && document.activeElement.tagName) || '';
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (e.key === 'n' || e.key === 'N') { e.preventDefault(); openAddModal(); }
-      if (e.key === '/') { e.preventDefault(); switchTab('todo'); $('searchInput').focus(); }
+      if (e.key === '/') {
+        e.preventDefault();
+        if (activeTab !== 'todo' && activeTab !== 'list') switchTab(lastBrowseTab || 'todo');
+        $('searchInput').focus();
+      }
     });
     $('calPrevBtn').addEventListener('click', () => shiftCalendarPage(-1));
     $('calNextBtn').addEventListener('click', () => shiftCalendarPage(1));
@@ -1478,7 +1999,9 @@
     $('clearDateBtn').addEventListener('click', clearDateFilter);
     if ($('exitDateFilterBtn')) {
       $('exitDateFilterBtn').addEventListener('click', () => {
-        if (timelineDate) {
+        if (activeTab === 'list') {
+          openAddModal('list');
+        } else if (timelineDate) {
           clearDateFilter();
         } else {
           $('calTodayBtn').click();
@@ -1530,6 +2053,9 @@
       }
       syncModalPickerState();
     });
+    if ($('editTaskKindSelect')) {
+      $('editTaskKindSelect').addEventListener('change', syncModalPickerState);
+    }
     $('editDueDate').addEventListener('change', syncModalPickerState);
     $('editCompletedAt').addEventListener('change', () => {
       if ($('editCompletedAt').value) $('editStatusSelect').value = 'done';
@@ -1561,7 +2087,13 @@
       t.note = $('editNote').value.trim();
       t.completeNote = ($('editCompleteNote').value || '').trim();
       t.categoryId = $('editCat').value;
+      const pickedKind = ($('editTaskKindSelect') && $('editTaskKindSelect').value) || 'schedule';
       t.dueDate = $('editDueDate').value || null;
+      if (pickedKind === 'schedule' && !t.dueDate) {
+        t.taskKind = 'list';
+      } else {
+        t.taskKind = pickedKind;
+      }
       t.dueTime = editDueTime || null;
       if ($('editCreatedAt').value) t.createdAt = new Date($('editCreatedAt').value).getTime();
 
@@ -1612,11 +2144,93 @@
     }
 
     // 设置页：启动默认首页、颜色条滑块、分类、云同步、配对码、备份导入导出
-    if ($('startPageSelect')) {
-      $('startPageSelect').addEventListener('change', (e) => {
-        cfg.startPage = e.target.value || 'todo';
+    if ($('startPageChips')) {
+      $('startPageChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-start-page]');
+        if (!btn) return;
+        cfg.startPage = btn.dataset.startPage || 'todo';
         S.saveConfig(cfg);
-        showToast('已设置打开 App 默认进入' + (cfg.startPage === 'add' ? '【添加】' : '【待办日程】'));
+        renderSettings();
+        const lblMap = { todo: '【日程提醒】', list: '【待办清单】', add: '【添加新事项】' };
+        showToast('已设置打开 App 默认进入' + (lblMap[cfg.startPage] || '【日程提醒】'));
+      });
+    }
+    if ($('dockOrderConfigList')) {
+      (function setupDockOrderDrag() {
+        const track = $('dockOrderConfigList');
+        let dragKey = '';
+        let dragging = false;
+        let changed = false;
+
+        function onStart(clientX, target) {
+          const pill = target.closest('[data-drag-dock]');
+          if (!pill) return;
+          dragKey = pill.dataset.dragDock || '';
+          if (!dragKey) return;
+          dragging = true;
+          changed = false;
+          pill.classList.add('dragging');
+        }
+
+        function onMove(clientX, ev) {
+          if (!dragging || !dragKey) return;
+          if (ev && ev.cancelable) ev.preventDefault();
+          const rect = track.getBoundingClientRect();
+          if (!rect.width) return;
+          const order = getDockOrder();
+          const curIdx = order.indexOf(dragKey);
+          if (curIdx < 0) return;
+          const slotW = rect.width / order.length;
+          const targetIdx = Math.max(0, Math.min(order.length - 1, Math.floor((clientX - rect.left) / slotW)));
+          if (targetIdx !== curIdx) {
+            order.splice(curIdx, 1);
+            order.splice(targetIdx, 0, dragKey);
+            cfg.dockOrder = order;
+            S.saveConfig(cfg);
+            changed = true;
+            renderNavBars();
+            renderSettings();
+            const activePill = track.querySelector(`[data-drag-dock="${dragKey}"]`);
+            if (activePill) activePill.classList.add('dragging');
+          }
+        }
+
+        function onEnd() {
+          if (!dragging) return;
+          dragging = false;
+          dragKey = '';
+          track.querySelectorAll('.dock-drag-pill').forEach((el) => el.classList.remove('dragging'));
+          if (changed) {
+            const order = getDockOrder();
+            showToast('已更新胶囊栏顺序：' + order.map((k) => NAV_TAB_META[k].dockLabel).join(' · '));
+          }
+        }
+
+        track.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) onStart(e.touches[0].clientX, e.target);
+        }, { passive: true });
+        track.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 1) onMove(e.touches[0].clientX, e);
+        }, { passive: false });
+        track.addEventListener('touchend', onEnd);
+        track.addEventListener('touchcancel', onEnd);
+
+        track.addEventListener('mousedown', (e) => {
+          if (e.button === 0) onStart(e.clientX, e.target);
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (dragging) onMove(e.clientX, e);
+        });
+        window.addEventListener('mouseup', onEnd);
+      })();
+    }
+    if ($('resetDockOrderBtn')) {
+      $('resetDockOrderBtn').addEventListener('click', () => {
+        cfg.dockOrder = DEFAULT_DOCK_ORDER.slice();
+        S.saveConfig(cfg);
+        renderNavBars();
+        renderSettings();
+        showToast('已恢复默认胶囊栏顺序：日程 · 清单 · 添加 · 我的');
       });
     }
     if ($('catHueSlider')) {
@@ -1640,6 +2254,25 @@
       showToast('已添加分类「' + name + '」');
       scheduleAutoSync();
     });
+
+    if ($('addCustomLinkBtn')) {
+      $('addCustomLinkBtn').addEventListener('click', () => {
+        const name = ($('customLinkNameInput') && $('customLinkNameInput').value || '').trim();
+        let url = ($('customLinkUrlInput') && $('customLinkUrlInput').value || '').trim();
+        if (!name || !url) {
+          showToast('请填写网址名称与链接地址');
+          return;
+        }
+        if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+        if (!Array.isArray(cfg.customLinks)) cfg.customLinks = [];
+        cfg.customLinks.push({ name, url });
+        S.saveConfig(cfg);
+        if ($('customLinkNameInput')) $('customLinkNameInput').value = '';
+        if ($('customLinkUrlInput')) $('customLinkUrlInput').value = '';
+        renderSettings();
+        showToast('已保存常用网址「' + name + '」');
+      });
+    }
 
     $('syncModeSelect').addEventListener('change', () => { saveSyncInputsQuietly(); renderSettings(); });
     $('createVaultBtn').addEventListener('click', async () => {

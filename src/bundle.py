@@ -136,3 +136,9 @@ with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
 
 print("Bundled Time-Galaxy HTML:", out_html)
 print("Packed Web Deploy ZIP:", zip_path, f"({zip_path.stat().st_size} bytes)")
+
+src_dir = BASE / "src"
+if src_dir.is_dir():
+    for fn in ["template.html", "styles.css", "store.js", "sync.js", "app.js"]:
+        (src_dir / fn).write_text((BASE / fn).read_text(encoding="utf-8"), encoding="utf-8")
+
