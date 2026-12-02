@@ -16,7 +16,7 @@ OUT_APK="$BASE_DIR/时光待办.apk"
 mkdir -p "$ASSETS_DIR" "$BUILD_DIR"
 
 echo "[1/4] Syncing Web/PWA assets into Android assets/..."
-cp "$BASE_DIR/index.html" "$BASE_DIR/styles.css" "$BASE_DIR/store.js" "$BASE_DIR/sync.js" "$BASE_DIR/app.js" "$BASE_DIR/manifest.json" "$BASE_DIR/icon.svg" "$BASE_DIR/icon-192.png" "$BASE_DIR/apple-touch-icon.png" "$ASSETS_DIR/"
+cp "$BASE_DIR/index.html" "$BASE_DIR/src/styles.css" "$BASE_DIR/src/store.js" "$BASE_DIR/src/sync.js" "$BASE_DIR/src/app.js" "$BASE_DIR/manifest.json" "$BASE_DIR/icon.svg" "$BASE_DIR/icon-192.png" "$BASE_DIR/apple-touch-icon.png" "$ASSETS_DIR/"
 
 export JAVA_HOME="$TOOLS_DIR/jdk/zulu-17.jdk/Contents/Home"
 if [ ! -d "$JAVA_HOME" ]; then
@@ -76,7 +76,7 @@ keytool -genkeypair \
   --out "$OUT_APK" \
   "$BUILD_DIR/aligned.apk"
 
-rm -f "$OUT_APK.idsig"
+rm -rf "$OUT_APK.idsig" "$BUILD_DIR"
 "$APKSIGNER" verify --verbose "$OUT_APK"
 ls -lh "$OUT_APK"
 echo "✅ APK Built Successfully: $OUT_APK"

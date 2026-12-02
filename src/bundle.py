@@ -8,7 +8,8 @@ import zlib
 from pathlib import Path
 import galaxy_art
 
-BASE = Path(__file__).resolve().parent
+SRC_DIR = Path(__file__).resolve().parent
+ROOT_DIR = SRC_DIR.parent if SRC_DIR.name == "src" else SRC_DIR
 
 
 def make_png(size: int) -> bytes:
@@ -91,28 +92,25 @@ def make_png(size: int) -> bytes:
 light_svg = galaxy_art.build_galaxy_svg(False)
 dark_svg = galaxy_art.build_galaxy_svg(True)
 icon_svg = galaxy_art.build_galaxy_icon_svg()
-(BASE / "galaxy-light.svg").write_text(light_svg, encoding="utf-8")
-(BASE / "galaxy-dark.svg").write_text(dark_svg, encoding="utf-8")
-(BASE / "icon.svg").write_text(icon_svg, encoding="utf-8")
+(ROOT_DIR / "icon.svg").write_text(icon_svg, encoding="utf-8")
 
 png180 = make_png(180)
 png192 = make_png(192)
-(BASE / "apple-touch-icon.png").write_bytes(png180)
-(BASE / "icon-192.png").write_bytes(png192)
+(ROOT_DIR / "apple-touch-icon.png").write_bytes(png180)
+(ROOT_DIR / "icon-192.png").write_bytes(png192)
 
-html = (BASE / "template.html").read_text(encoding="utf-8")
-css = (BASE / "styles.css").read_text(encoding="utf-8")
+html = (SRC_DIR / "template.html").read_text(encoding="utf-8")
+css = (SRC_DIR / "styles.css").read_text(encoding="utf-8")
 light_uri = "data:image/svg+xml;base64," + base64.b64encode(light_svg.encode("utf-8")).decode("ascii")
 dark_uri = "data:image/svg+xml;base64," + base64.b64encode(dark_svg.encode("utf-8")).decode("ascii")
 svg_b64 = "data:image/svg+xml;base64," + base64.b64encode(icon_svg.encode("utf-8")).decode("ascii")
-png_uri = "data:image/png;base64," + base64.b64encode(png180).decode("ascii")
 
 css = css.replace('url("./galaxy-light.svg")', f'url("{light_uri}")')
 css = css.replace('url("./galaxy-dark.svg")', f'url("{dark_uri}")')
 
-store_js = (BASE / "store.js").read_text(encoding="utf-8")
-sync_js = (BASE / "sync.js").read_text(encoding="utf-8")
-app_js = (BASE / "app.js").read_text(encoding="utf-8")
+store_js = (SRC_DIR / "store.js").read_text(encoding="utf-8")
+sync_js = (SRC_DIR / "sync.js").read_text(encoding="utf-8")
+app_js = (SRC_DIR / "app.js").read_text(encoding="utf-8")
 
 inlined = html.replace('<link rel="stylesheet" href="./styles.css" />', f"<style>\n{css}\n</style>")
 inlined = inlined.replace('src="./icon.svg"', f'src="{svg_b64}"')
@@ -120,25 +118,8 @@ inlined = inlined.replace('<script src="./store.js"></script>', f"<script>\n{sto
 inlined = inlined.replace('<script src="./sync.js"></script>', f"<script>\n{sync_js}\n</script>")
 inlined = inlined.replace('<script src="./app.js"></script>', f"<script>\n{app_js}\n</script>")
 
-(BASE / "index.html").write_text(inlined, encoding="utf-8")
+out_index = ROOT_DIR / "index.html"
+out_index.write_text(inlined, encoding="utf-8")
+print("Bundled TimeTrace index.html:", out_index)
 
-standalone = inlined.replace('<link rel="manifest" href="./manifest.json" />\n  ', "")
-standalone = standalone.replace('href="./icon.svg"', f'href="{svg_b64}"')
-standalone = standalone.replace('href="./apple-touch-icon.png"', f'href="{png_uri}"')
-out_html = BASE / "时光待办.html"
-out_html.write_text(standalone, encoding="utf-8")
-
-zip_path = BASE / "时光待办_网页部署包.zip"
-web_files = ["index.html", "manifest.json", "sw.js", "icon.svg", "icon-192.png", "apple-touch-icon.png"]
-with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
-    for fn in web_files:
-        zf.write(BASE / fn, arcname=fn)
-
-print("Bundled Time-Galaxy HTML:", out_html)
-print("Packed Web Deploy ZIP:", zip_path, f"({zip_path.stat().st_size} bytes)")
-
-src_dir = BASE / "src"
-if src_dir.is_dir():
-    for fn in ["template.html", "styles.css", "store.js", "sync.js", "app.js"]:
-        (src_dir / fn).write_text((BASE / fn).read_text(encoding="utf-8"), encoding="utf-8")
 
