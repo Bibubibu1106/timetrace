@@ -205,7 +205,7 @@
             <input id="catHueSlider" type="range" min="0" max="360" value="215" class="hue-slider" aria-label="滑动选择标签颜色" />
           </div>
           <div style="display:flex;gap:8px;margin-top:10px">
-            <input id="newCatInput" type="text" class="text-field" placeholder="输入新分类名称（如：影视、读书、健身）" style="flex:1" />
+            <input id="newCatInput" type="text" class="text-field" placeholder="输入新分类名称..." style="flex:1" />
             <button id="addCatBtn" type="button" class="btn-soft btn-primary" style="height:38px;flex-shrink:0">新增分类</button>
           </div>
         </div>
@@ -217,8 +217,8 @@
           <div class="field-group">
             <label class="field-label">同步引擎选择</label>
             <select id="syncModeSelect" class="text-field">
-              <option value="gitee">免服务器国内直连（码云 Gitee 私有云片段 · 免费推荐）</option>
-              <option value="server">自建私有云服务器 / 电脑局域网服务</option>
+              <option value="gitee">Gitee 私有云片段（免服务器推荐）</option>
+              <option value="server">自建私有云服务器 / 局域网</option>
             </select>
           </div>
 
@@ -278,8 +278,8 @@
           <p class="panel-desc">内置通用云同步管理入口，也可自行添加常用网址保存在本机</p>
           <div id="quickLinksList" class="links-list"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-            <input id="customLinkNameInput" type="text" class="text-field" placeholder="网址名称（如：我的网盘/常用文档）" style="flex:1;min-width:140px" />
-            <input id="customLinkUrlInput" type="url" class="text-field" placeholder="https://..." style="flex:1.4;min-width:180px" />
+            <input id="customLinkNameInput" type="text" class="text-field" placeholder="网址名称" style="flex:1;min-width:120px" />
+            <input id="customLinkUrlInput" type="url" class="text-field" placeholder="https://..." style="flex:1.4;min-width:160px" />
             <button id="addCustomLinkBtn" type="button" class="btn-soft btn-primary" style="height:38px;flex-shrink:0">+ 添加网址</button>
           </div>
         </div>
@@ -314,11 +314,11 @@
 
         <div class="field-group">
           <label class="field-label">事项名称</label>
-          <input id="newTaskInput" type="text" class="text-field" placeholder="例如：给小猫驱虫、周会、交水电费..." autocomplete="off" />
+          <input id="newTaskInput" type="text" class="text-field" placeholder="例如：给小猫驱虫、周会..." autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label">创建备注</label>
-          <textarea id="newTaskNoteInput" class="text-field" placeholder="为什么记下这件事？补充初始想法、药品品牌或修改细节..."></textarea>
+          <textarea id="newTaskNoteInput" class="text-field" placeholder="补充初始想法、备注或链接..."></textarea>
         </div>
         <div class="field-group">
           <label class="field-label">所属分类</label>
@@ -332,9 +332,9 @@
             <div class="modal-row-ctrl">
               <div id="newListDdlWrap" class="picker-wrap is-empty">
                 <input id="newListDdlInput" type="date" class="text-field" />
-                <span class="picker-placeholder">不设 DDL（随时可做 · 点击可设论文等截止日）</span>
+                <span class="picker-placeholder">不设 DDL（点击可设截止日）</span>
               </div>
-              <button id="clearNewListDdlBtn" type="button" class="row-mini-btn hidden">不设DDL</button>
+              <button id="clearNewListDdlBtn" type="button" class="row-mini-btn hidden">清除</button>
             </div>
           </div>
           <div id="listModeHintBox" class="list-mode-hint-box">
@@ -350,10 +350,10 @@
             <label class="modal-row-lbl" for="repeatFreqSelect">重复周期</label>
             <div class="modal-row-ctrl">
               <select id="repeatFreqSelect" class="text-field">
-                <option value="none">不重复（指定某一天提醒）</option>
-                <option value="interval">1. 每隔 N 个月 / 周 / 天（如每6个月驱虫）</option>
+                <option value="none">不重复（单次提醒）</option>
+                <option value="interval">1. 每隔 N 个月 / 周 / 天</option>
                 <option value="daily">2. 每天重复</option>
-                <option value="weekly">3. 每周（某天 / 某几天）</option>
+                <option value="weekly">3. 每周（某几天）</option>
                 <option value="monthly">4. 每月（固定几号）</option>
                 <option value="yearly">5. 每年（固定几月几日）</option>
               </select>
@@ -369,9 +369,9 @@
                 <span style="font-size:13px;font-weight:600;color:var(--text-main)">每隔</span>
                 <input id="intervalStepInput" type="number" min="1" max="365" value="6" class="repeat-select interval-num-input" />
                 <select id="intervalUnitSelect" class="repeat-select" style="flex:1">
-                  <option value="months" selected>个月（如每6个月驱虫）</option>
-                  <option value="weeks">周（如每2周大扫除）</option>
-                  <option value="days">天（如每3天浇花）</option>
+                  <option value="months" selected>个月</option>
+                  <option value="weeks">周</option>
+                  <option value="days">天</option>
                 </select>
               </div>
               <div class="interval-preset-chips">
@@ -425,8 +425,8 @@
               <label class="modal-row-lbl" for="repeatRangeSelect">重复范围</label>
               <div class="modal-row-ctrl">
                 <select id="repeatRangeSelect" class="text-field">
-                  <option value="long">长期重复（无结束日期）</option>
-                  <option value="short">短期重复（指定结束日期）</option>
+                  <option value="long">长期重复（无结束日）</option>
+                  <option value="short">短期重复（指定结束日）</option>
                 </select>
               </div>
             </div>
@@ -457,7 +457,7 @@
             <label class="modal-row-lbl" for="newClockTriggerBtn">具体时间</label>
             <div class="modal-row-ctrl">
               <button id="newClockTriggerBtn" type="button" class="text-field clock-trigger-btn is-empty">
-                <span id="newClockTriggerText">全天 · 时间随机（点击可选具体几点）</span>
+                <span id="newClockTriggerText">全天 · 时间随机（点击选时）</span>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
               </button>
               <button id="clearNewTimeBtn" type="button" class="row-mini-btn hidden">全天随机</button>
@@ -497,7 +497,7 @@
       </div>
       <div class="field-group">
         <label class="field-label">创建备注</label>
-        <textarea id="editNote" class="text-field" placeholder="创建时的初始备注、链接或想法..."></textarea>
+        <textarea id="editNote" class="text-field" placeholder="补充初始备注、链接或想法..."></textarea>
       </div>
       <div class="field-group">
         <label class="field-label">完成备注</label>
@@ -524,8 +524,8 @@
           <label class="modal-row-lbl" for="editTaskKindSelect">事项归属</label>
           <div class="modal-row-ctrl">
             <select id="editTaskKindSelect" class="text-field">
-              <option value="schedule">📅 日程提醒（指定日期当天提醒执行）</option>
-              <option value="list">📋 待办清单（常驻清单 · 可设DDL置顶倒计时）</option>
+              <option value="schedule">📅 日程提醒（指定日期）</option>
+              <option value="list">📋 待办清单（常驻清单）</option>
             </select>
           </div>
         </div>
@@ -534,19 +534,19 @@
           <div class="modal-row-ctrl">
             <div id="dueFieldWrap" class="picker-wrap">
               <input id="editDueDate" type="date" class="text-field" />
-              <span id="editDuePlaceholder" class="picker-placeholder">不设 DDL（属无期清单 · 点击可设日期）</span>
+              <span id="editDuePlaceholder" class="picker-placeholder">不设 DDL（点击可设日期）</span>
             </div>
-            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">清除日期</button>
+            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">清除</button>
           </div>
         </div>
         <div class="modal-form-row">
           <label class="modal-row-lbl" for="editClockTriggerBtn">具体时间</label>
           <div class="modal-row-ctrl">
             <button id="editClockTriggerBtn" type="button" class="text-field clock-trigger-btn is-empty">
-              <span id="editClockTriggerText">全天 · 时间随机（点击可选具体几点）</span>
+              <span id="editClockTriggerText">全天 · 时间随机（点击选时）</span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
             </button>
-            <button id="clearEditTimeBtn" type="button" class="row-mini-btn hidden">全天随机</button>
+            <button id="clearEditTimeBtn" type="button" class="row-mini-btn hidden">全天</button>
           </div>
         </div>
         <div class="modal-form-row">
@@ -560,17 +560,17 @@
           <div class="modal-row-ctrl">
             <div id="doneFieldWrap" class="picker-wrap">
               <input id="editCompletedAt" type="datetime-local" class="text-field" />
-              <span class="picker-placeholder">未完成（点击可补录）</span>
+              <span class="picker-placeholder">未完成（点击可补录时间）</span>
             </div>
-            <button id="clearEditDoneBtn" type="button" class="row-mini-btn hidden">设为未完</button>
           </div>
         </div>
       </div>
-      <div class="btn-row" style="justify-content:space-between;margin-top:14px">
+      <div class="btn-row" style="justify-content:space-between;align-items:center;margin-top:14px">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button id="deleteTaskBtn" type="button" class="btn-soft btn-danger">删除事项</button>
-          <button id="deleteSeriesBtn" type="button" class="btn-soft btn-danger hidden">删除整组重复</button>
+          <button id="deleteSeriesBtn" type="button" class="btn-soft btn-danger hidden">删整组</button>
         </div>
+        <button id="clearEditDoneBtn" type="button" class="btn-soft hidden">设为未完</button>
         <button id="saveTaskBtn" type="button" class="btn-soft btn-primary">保存修改</button>
       </div>
     </div>

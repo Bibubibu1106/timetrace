@@ -276,7 +276,7 @@
     const cClr = $('clearNewTimeBtn');
     if (cBtn && cTxt && cClr) {
       cBtn.classList.toggle('is-empty', !newDueTime);
-      cTxt.textContent = newDueTime ? ('提醒时间 ' + newDueTime) : '全天 · 时间随机（点击可选具体几点）';
+      cTxt.textContent = newDueTime ? ('提醒时间 ' + newDueTime) : '全天 · 时间随机（点击选时）';
       cClr.classList.toggle('hidden', !newDueTime);
     }
   }
@@ -369,8 +369,8 @@
     if ($('listConfigBox')) $('listConfigBox').classList.toggle('hidden', !isListAdd);
     if ($('newTaskInput')) {
       $('newTaskInput').placeholder = isListAdd
-        ? '例如：提交阶段性论文(可设DDL)、修改App某处、看《星际穿越》...'
-        : '例如：给小猫驱虫、周会、交房租水电...';
+        ? '例如：修改App某处、提交论文...'
+        : '例如：给小猫驱虫、周会...';
     }
     if ($('submitAddBtn')) {
       $('submitAddBtn').textContent = isListAdd ? '确认加入清单' : '确认添加日程';
@@ -1103,14 +1103,14 @@
     }
     if ($('editDuePlaceholder')) {
       $('editDuePlaceholder').textContent = kind === 'list'
-        ? '不设 DDL（属无期清单 · 点击可设截止日）'
-        : '点击设置日程提醒日期';
+        ? '不设 DDL（点击可设日期）'
+        : '点击设置提醒日期';
     }
     $('dueFieldWrap').classList.toggle('is-empty', !hasDue);
     $('clearEditDueBtn').classList.toggle('hidden', !hasDue);
     if ($('editClockTriggerBtn') && $('editClockTriggerText') && $('clearEditTimeBtn')) {
       $('editClockTriggerBtn').classList.toggle('is-empty', !editDueTime);
-      $('editClockTriggerText').textContent = editDueTime ? ('提醒时间 ' + editDueTime) : '全天 · 时间随机（点击可选具体几点）';
+      $('editClockTriggerText').textContent = editDueTime ? ('提醒时间 ' + editDueTime) : '全天 · 时间随机（点击选时）';
       $('clearEditTimeBtn').classList.toggle('hidden', !editDueTime);
     }
     $('doneFieldWrap').classList.toggle('is-empty', !hasDone);
@@ -1160,8 +1160,8 @@
       if (t.repeatSeriesId) {
         const sibCnt = activeTasks().filter((x) => x.repeatSeriesId === t.repeatSeriesId).length;
         if (sibCnt > 1) {
-          delSingleBtn.textContent = '仅删本期';
-          delSeriesBtn.textContent = `删除整组 (${sibCnt}期)`;
+          delSingleBtn.textContent = '删本期';
+          delSeriesBtn.textContent = `删整组(${sibCnt})`;
           delSeriesBtn.classList.remove('hidden');
         } else {
           delSingleBtn.textContent = '删除事项';
@@ -1608,10 +1608,10 @@
       S.saveStore(store);
       renderAll();
       if (t.completedAt) {
-        const extra = isListTask(t) ? ' · 已同步记入今日【日程】' : '';
+        const extra = isListTask(t) ? ' · 已入日程' : '';
         showToast(
           '已完成 · 时隔 ' + S.formatDuration(t.createdAt, t.completedAt) + extra,
-          '+ 写完成备注',
+          '+ 写备注',
           () => {
             openTaskModal(t.id);
             setTimeout(() => {
@@ -1678,15 +1678,15 @@
       if (t.repeatSeriesId) {
         const rem = activeTasks().filter((x) => x.repeatSeriesId === t.repeatSeriesId);
         if (rem.length > 0) {
-          showToast('已删本期', '撤销删除', undoSingle, {
+          showToast('已删本期', '撤销', undoSingle, {
             primary: true,
-            secondLabel: `删整组(${rem.length}期)`,
+            secondLabel: `删整组(${rem.length})`,
             onSecond: () => {
               const ts = Date.now();
               rem.forEach((x) => { x.deletedAt = ts; x.updatedAt = ts; });
               S.saveStore(store);
               renderAll();
-              showToast(`已清空整组 ${rem.length + 1} 期`, '撤销整组删除', () => {
+              showToast(`已清空整组 ${rem.length + 1} 期`, '撤销', () => {
                 const uTs = Date.now();
                 t.deletedAt = null;
                 t.updatedAt = uTs;
@@ -1703,7 +1703,7 @@
           return;
         }
       }
-      showToast('已删除「' + (t.title || '').slice(0, 10) + '」', '撤销删除', undoSingle, { primary: true });
+      showToast('已删除「' + (t.title || '').slice(0, 8) + '」', '撤销', undoSingle, { primary: true });
       scheduleAutoSync();
     }
 

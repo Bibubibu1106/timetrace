@@ -1021,11 +1021,17 @@ body.kb-open .bottom-dock {
 .toast {
   position: fixed; top: calc(var(--safe-top) + 18px); left: 50%;
   transform: translate(-50%, -16px); opacity: 0; pointer-events: none; z-index: 120;
-  padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 550;
+  padding: 8px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 550;
   background: var(--glass-strong); color: var(--text-main);
   border: 1px solid var(--glass-border); box-shadow: 0 8px 24px rgba(0,0,0,0.16);
   transition: all 0.22s ease; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 10px; max-width: 92vw;
+  display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px);
+  overflow: hidden;
+}
+.toast > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .toast-act-btn {
@@ -1319,7 +1325,7 @@ body.kb-open .bottom-dock {
             <input id="catHueSlider" type="range" min="0" max="360" value="215" class="hue-slider" aria-label="滑动选择标签颜色" />
           </div>
           <div style="display:flex;gap:8px;margin-top:10px">
-            <input id="newCatInput" type="text" class="text-field" placeholder="输入新分类名称（如：影视、读书、健身）" style="flex:1" />
+            <input id="newCatInput" type="text" class="text-field" placeholder="输入新分类名称..." style="flex:1" />
             <button id="addCatBtn" type="button" class="btn-soft btn-primary" style="height:38px;flex-shrink:0">新增分类</button>
           </div>
         </div>
@@ -1331,8 +1337,8 @@ body.kb-open .bottom-dock {
           <div class="field-group">
             <label class="field-label">同步引擎选择</label>
             <select id="syncModeSelect" class="text-field">
-              <option value="gitee">免服务器国内直连（码云 Gitee 私有云片段 · 免费推荐）</option>
-              <option value="server">自建私有云服务器 / 电脑局域网服务</option>
+              <option value="gitee">Gitee 私有云片段（免服务器推荐）</option>
+              <option value="server">自建私有云服务器 / 局域网</option>
             </select>
           </div>
 
@@ -1392,8 +1398,8 @@ body.kb-open .bottom-dock {
           <p class="panel-desc">内置通用云同步管理入口，也可自行添加常用网址保存在本机</p>
           <div id="quickLinksList" class="links-list"></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-            <input id="customLinkNameInput" type="text" class="text-field" placeholder="网址名称（如：我的网盘/常用文档）" style="flex:1;min-width:140px" />
-            <input id="customLinkUrlInput" type="url" class="text-field" placeholder="https://..." style="flex:1.4;min-width:180px" />
+            <input id="customLinkNameInput" type="text" class="text-field" placeholder="网址名称" style="flex:1;min-width:120px" />
+            <input id="customLinkUrlInput" type="url" class="text-field" placeholder="https://..." style="flex:1.4;min-width:160px" />
             <button id="addCustomLinkBtn" type="button" class="btn-soft btn-primary" style="height:38px;flex-shrink:0">+ 添加网址</button>
           </div>
         </div>
@@ -1428,11 +1434,11 @@ body.kb-open .bottom-dock {
 
         <div class="field-group">
           <label class="field-label">事项名称</label>
-          <input id="newTaskInput" type="text" class="text-field" placeholder="例如：给小猫驱虫、周会、交水电费..." autocomplete="off" />
+          <input id="newTaskInput" type="text" class="text-field" placeholder="例如：给小猫驱虫、周会..." autocomplete="off" />
         </div>
         <div class="field-group">
           <label class="field-label">创建备注</label>
-          <textarea id="newTaskNoteInput" class="text-field" placeholder="为什么记下这件事？补充初始想法、药品品牌或修改细节..."></textarea>
+          <textarea id="newTaskNoteInput" class="text-field" placeholder="补充初始想法、备注或链接..."></textarea>
         </div>
         <div class="field-group">
           <label class="field-label">所属分类</label>
@@ -1446,9 +1452,9 @@ body.kb-open .bottom-dock {
             <div class="modal-row-ctrl">
               <div id="newListDdlWrap" class="picker-wrap is-empty">
                 <input id="newListDdlInput" type="date" class="text-field" />
-                <span class="picker-placeholder">不设 DDL（随时可做 · 点击可设论文等截止日）</span>
+                <span class="picker-placeholder">不设 DDL（点击可设截止日）</span>
               </div>
-              <button id="clearNewListDdlBtn" type="button" class="row-mini-btn hidden">不设DDL</button>
+              <button id="clearNewListDdlBtn" type="button" class="row-mini-btn hidden">清除</button>
             </div>
           </div>
           <div id="listModeHintBox" class="list-mode-hint-box">
@@ -1464,10 +1470,10 @@ body.kb-open .bottom-dock {
             <label class="modal-row-lbl" for="repeatFreqSelect">重复周期</label>
             <div class="modal-row-ctrl">
               <select id="repeatFreqSelect" class="text-field">
-                <option value="none">不重复（指定某一天提醒）</option>
-                <option value="interval">1. 每隔 N 个月 / 周 / 天（如每6个月驱虫）</option>
+                <option value="none">不重复（单次提醒）</option>
+                <option value="interval">1. 每隔 N 个月 / 周 / 天</option>
                 <option value="daily">2. 每天重复</option>
-                <option value="weekly">3. 每周（某天 / 某几天）</option>
+                <option value="weekly">3. 每周（某几天）</option>
                 <option value="monthly">4. 每月（固定几号）</option>
                 <option value="yearly">5. 每年（固定几月几日）</option>
               </select>
@@ -1483,9 +1489,9 @@ body.kb-open .bottom-dock {
                 <span style="font-size:13px;font-weight:600;color:var(--text-main)">每隔</span>
                 <input id="intervalStepInput" type="number" min="1" max="365" value="6" class="repeat-select interval-num-input" />
                 <select id="intervalUnitSelect" class="repeat-select" style="flex:1">
-                  <option value="months" selected>个月（如每6个月驱虫）</option>
-                  <option value="weeks">周（如每2周大扫除）</option>
-                  <option value="days">天（如每3天浇花）</option>
+                  <option value="months" selected>个月</option>
+                  <option value="weeks">周</option>
+                  <option value="days">天</option>
                 </select>
               </div>
               <div class="interval-preset-chips">
@@ -1539,8 +1545,8 @@ body.kb-open .bottom-dock {
               <label class="modal-row-lbl" for="repeatRangeSelect">重复范围</label>
               <div class="modal-row-ctrl">
                 <select id="repeatRangeSelect" class="text-field">
-                  <option value="long">长期重复（无结束日期）</option>
-                  <option value="short">短期重复（指定结束日期）</option>
+                  <option value="long">长期重复（无结束日）</option>
+                  <option value="short">短期重复（指定结束日）</option>
                 </select>
               </div>
             </div>
@@ -1571,7 +1577,7 @@ body.kb-open .bottom-dock {
             <label class="modal-row-lbl" for="newClockTriggerBtn">具体时间</label>
             <div class="modal-row-ctrl">
               <button id="newClockTriggerBtn" type="button" class="text-field clock-trigger-btn is-empty">
-                <span id="newClockTriggerText">全天 · 时间随机（点击可选具体几点）</span>
+                <span id="newClockTriggerText">全天 · 时间随机（点击选时）</span>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
               </button>
               <button id="clearNewTimeBtn" type="button" class="row-mini-btn hidden">全天随机</button>
@@ -1611,7 +1617,7 @@ body.kb-open .bottom-dock {
       </div>
       <div class="field-group">
         <label class="field-label">创建备注</label>
-        <textarea id="editNote" class="text-field" placeholder="创建时的初始备注、链接或想法..."></textarea>
+        <textarea id="editNote" class="text-field" placeholder="补充初始备注、链接或想法..."></textarea>
       </div>
       <div class="field-group">
         <label class="field-label">完成备注</label>
@@ -1638,8 +1644,8 @@ body.kb-open .bottom-dock {
           <label class="modal-row-lbl" for="editTaskKindSelect">事项归属</label>
           <div class="modal-row-ctrl">
             <select id="editTaskKindSelect" class="text-field">
-              <option value="schedule">📅 日程提醒（指定日期当天提醒执行）</option>
-              <option value="list">📋 待办清单（常驻清单 · 可设DDL置顶倒计时）</option>
+              <option value="schedule">📅 日程提醒（指定日期）</option>
+              <option value="list">📋 待办清单（常驻清单）</option>
             </select>
           </div>
         </div>
@@ -1648,19 +1654,19 @@ body.kb-open .bottom-dock {
           <div class="modal-row-ctrl">
             <div id="dueFieldWrap" class="picker-wrap">
               <input id="editDueDate" type="date" class="text-field" />
-              <span id="editDuePlaceholder" class="picker-placeholder">不设 DDL（属无期清单 · 点击可设日期）</span>
+              <span id="editDuePlaceholder" class="picker-placeholder">不设 DDL（点击可设日期）</span>
             </div>
-            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">清除日期</button>
+            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">清除</button>
           </div>
         </div>
         <div class="modal-form-row">
           <label class="modal-row-lbl" for="editClockTriggerBtn">具体时间</label>
           <div class="modal-row-ctrl">
             <button id="editClockTriggerBtn" type="button" class="text-field clock-trigger-btn is-empty">
-              <span id="editClockTriggerText">全天 · 时间随机（点击可选具体几点）</span>
+              <span id="editClockTriggerText">全天 · 时间随机（点击选时）</span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
             </button>
-            <button id="clearEditTimeBtn" type="button" class="row-mini-btn hidden">全天随机</button>
+            <button id="clearEditTimeBtn" type="button" class="row-mini-btn hidden">全天</button>
           </div>
         </div>
         <div class="modal-form-row">
@@ -1674,17 +1680,17 @@ body.kb-open .bottom-dock {
           <div class="modal-row-ctrl">
             <div id="doneFieldWrap" class="picker-wrap">
               <input id="editCompletedAt" type="datetime-local" class="text-field" />
-              <span class="picker-placeholder">未完成（点击可补录）</span>
+              <span class="picker-placeholder">未完成（点击可补录时间）</span>
             </div>
-            <button id="clearEditDoneBtn" type="button" class="row-mini-btn hidden">设为未完</button>
           </div>
         </div>
       </div>
-      <div class="btn-row" style="justify-content:space-between;margin-top:14px">
+      <div class="btn-row" style="justify-content:space-between;align-items:center;margin-top:14px">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button id="deleteTaskBtn" type="button" class="btn-soft btn-danger">删除事项</button>
-          <button id="deleteSeriesBtn" type="button" class="btn-soft btn-danger hidden">删除整组重复</button>
+          <button id="deleteSeriesBtn" type="button" class="btn-soft btn-danger hidden">删整组</button>
         </div>
+        <button id="clearEditDoneBtn" type="button" class="btn-soft hidden">设为未完</button>
         <button id="saveTaskBtn" type="button" class="btn-soft btn-primary">保存修改</button>
       </div>
     </div>
@@ -2511,7 +2517,7 @@ window.TimeTraceSync = (function () {
     const cClr = $('clearNewTimeBtn');
     if (cBtn && cTxt && cClr) {
       cBtn.classList.toggle('is-empty', !newDueTime);
-      cTxt.textContent = newDueTime ? ('提醒时间 ' + newDueTime) : '全天 · 时间随机（点击可选具体几点）';
+      cTxt.textContent = newDueTime ? ('提醒时间 ' + newDueTime) : '全天 · 时间随机（点击选时）';
       cClr.classList.toggle('hidden', !newDueTime);
     }
   }
@@ -2604,8 +2610,8 @@ window.TimeTraceSync = (function () {
     if ($('listConfigBox')) $('listConfigBox').classList.toggle('hidden', !isListAdd);
     if ($('newTaskInput')) {
       $('newTaskInput').placeholder = isListAdd
-        ? '例如：提交阶段性论文(可设DDL)、修改App某处、看《星际穿越》...'
-        : '例如：给小猫驱虫、周会、交房租水电...';
+        ? '例如：修改App某处、提交论文...'
+        : '例如：给小猫驱虫、周会...';
     }
     if ($('submitAddBtn')) {
       $('submitAddBtn').textContent = isListAdd ? '确认加入清单' : '确认添加日程';
@@ -3338,14 +3344,14 @@ window.TimeTraceSync = (function () {
     }
     if ($('editDuePlaceholder')) {
       $('editDuePlaceholder').textContent = kind === 'list'
-        ? '不设 DDL（属无期清单 · 点击可设截止日）'
-        : '点击设置日程提醒日期';
+        ? '不设 DDL（点击可设日期）'
+        : '点击设置提醒日期';
     }
     $('dueFieldWrap').classList.toggle('is-empty', !hasDue);
     $('clearEditDueBtn').classList.toggle('hidden', !hasDue);
     if ($('editClockTriggerBtn') && $('editClockTriggerText') && $('clearEditTimeBtn')) {
       $('editClockTriggerBtn').classList.toggle('is-empty', !editDueTime);
-      $('editClockTriggerText').textContent = editDueTime ? ('提醒时间 ' + editDueTime) : '全天 · 时间随机（点击可选具体几点）';
+      $('editClockTriggerText').textContent = editDueTime ? ('提醒时间 ' + editDueTime) : '全天 · 时间随机（点击选时）';
       $('clearEditTimeBtn').classList.toggle('hidden', !editDueTime);
     }
     $('doneFieldWrap').classList.toggle('is-empty', !hasDone);
@@ -3395,8 +3401,8 @@ window.TimeTraceSync = (function () {
       if (t.repeatSeriesId) {
         const sibCnt = activeTasks().filter((x) => x.repeatSeriesId === t.repeatSeriesId).length;
         if (sibCnt > 1) {
-          delSingleBtn.textContent = '仅删本期';
-          delSeriesBtn.textContent = `删除整组 (${sibCnt}期)`;
+          delSingleBtn.textContent = '删本期';
+          delSeriesBtn.textContent = `删整组(${sibCnt})`;
           delSeriesBtn.classList.remove('hidden');
         } else {
           delSingleBtn.textContent = '删除事项';
@@ -3843,10 +3849,10 @@ window.TimeTraceSync = (function () {
       S.saveStore(store);
       renderAll();
       if (t.completedAt) {
-        const extra = isListTask(t) ? ' · 已同步记入今日【日程】' : '';
+        const extra = isListTask(t) ? ' · 已入日程' : '';
         showToast(
           '已完成 · 时隔 ' + S.formatDuration(t.createdAt, t.completedAt) + extra,
-          '+ 写完成备注',
+          '+ 写备注',
           () => {
             openTaskModal(t.id);
             setTimeout(() => {
@@ -3913,15 +3919,15 @@ window.TimeTraceSync = (function () {
       if (t.repeatSeriesId) {
         const rem = activeTasks().filter((x) => x.repeatSeriesId === t.repeatSeriesId);
         if (rem.length > 0) {
-          showToast('已删本期', '撤销删除', undoSingle, {
+          showToast('已删本期', '撤销', undoSingle, {
             primary: true,
-            secondLabel: `删整组(${rem.length}期)`,
+            secondLabel: `删整组(${rem.length})`,
             onSecond: () => {
               const ts = Date.now();
               rem.forEach((x) => { x.deletedAt = ts; x.updatedAt = ts; });
               S.saveStore(store);
               renderAll();
-              showToast(`已清空整组 ${rem.length + 1} 期`, '撤销整组删除', () => {
+              showToast(`已清空整组 ${rem.length + 1} 期`, '撤销', () => {
                 const uTs = Date.now();
                 t.deletedAt = null;
                 t.updatedAt = uTs;
@@ -3938,7 +3944,7 @@ window.TimeTraceSync = (function () {
           return;
         }
       }
-      showToast('已删除「' + (t.title || '').slice(0, 10) + '」', '撤销删除', undoSingle, { primary: true });
+      showToast('已删除「' + (t.title || '').slice(0, 8) + '」', '撤销', undoSingle, { primary: true });
       scheduleAutoSync();
     }
 

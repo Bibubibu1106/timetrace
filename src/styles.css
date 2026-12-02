@@ -1007,11 +1007,17 @@ body.kb-open .bottom-dock {
 .toast {
   position: fixed; top: calc(var(--safe-top) + 18px); left: 50%;
   transform: translate(-50%, -16px); opacity: 0; pointer-events: none; z-index: 120;
-  padding: 9px 16px; border-radius: 999px; font-size: 13px; font-weight: 550;
+  padding: 8px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 550;
   background: var(--glass-strong); color: var(--text-main);
   border: 1px solid var(--glass-border); box-shadow: 0 8px 24px rgba(0,0,0,0.16);
   transition: all 0.22s ease; white-space: nowrap;
-  display: inline-flex; align-items: center; gap: 10px; max-width: 92vw;
+  display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px);
+  overflow: hidden;
+}
+.toast > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .toast-act-btn {
