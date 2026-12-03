@@ -10,7 +10,7 @@
   let lastBrowseTab = 'todo';      // 'todo' | 'list'
   let addMode = 'schedule';        // 'schedule' (📅 日程提醒) | 'list' (📋 待办清单)
   let filterCat = 'all';           // 'all' | categoryId
-  let filterStatus = 'all';        // 'all' | 'open' | 'done' | 'expired'
+  let filterStatus = 'open';       // 默认展示「待办」('open') | 'all' | 'done' | 'expired'
   let searchQuery = '';
   let newCatId = 'cat_work';
   const initNow = new Date();
@@ -1077,6 +1077,13 @@
   function switchTab(tab) {
     if (tab === 'timeline') tab = 'todo';
     if (tab === 'todo' || tab === 'list') {
+      if (activeTab !== tab) {
+        filterCat = 'all';
+        filterStatus = 'open';
+        if (tab === 'todo' && !timelineDate) {
+          timelineDate = S.formatDateKey(Date.now());
+        }
+      }
       lastBrowseTab = tab;
     } else if (tab === 'add') {
       addMode = lastBrowseTab === 'list' ? 'list' : 'schedule';
@@ -1092,6 +1099,9 @@
     if ($('view-settings')) $('view-settings').classList.toggle('hidden', tab !== 'settings');
     document.querySelectorAll('[data-tab]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    document.querySelectorAll('[data-status]').forEach((b) => {
+      b.classList.toggle('active', b.dataset.status === filterStatus);
     });
     renderAll();
   }
