@@ -692,6 +692,7 @@
     });
 
     const box = $('taskList');
+    renderShelfLifeBridge(isListView, timelineDate, todayKey);
     if (!list.length) {
       const emptyTip = isListView
         ? '当前【待办清单】暂无事项，点下方「+ 添加」记下不限日期的待办吧'
@@ -768,7 +769,147 @@
 
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
-  // 日历圆点仅标记两类：1. 有日程提醒(ddl)  2. 已完成(finish，含从清单打勾完成的事项)
+  // ==================== 赏味志 ⇄ 时光待办 临期保鲜联动渲染与双向销账 ====================
+  const PRESET_LOC_NAMES = {
+    fridge_cold: '冰箱冷藏室',
+    fridge_freeze: '冰箱冷冻室',
+    fridge_fresh: '果蔬变温室',
+    cabinet_room: '常温储物柜',
+    cabinet_kitchen: '厨房调料架',
+    cabinet_dark: '阴凉避光处',
+    care_vanity: '梳妆护肤柜',
+    care_med: '家庭医药箱',
+    care_bath: '洗漱浴室柜'
+  };
+
+  function computeShelfItemBridgeInfo(it, shelfStore, todayKey) {
+    if (!it || it.status === 'consumed' || it.status === 'discarded') return null;
+    const isOpened = Boolean(it.isOpened);
+    const locId = (isOpened && it.openedStorage) ? it.openedStorage : (it.initialStorage || 'fridge_cold');
+    let locName = PRESET_LOC_NAMES[locId] || '保鲜库';
+    if (shelfStore && Array.isArray(shelfStore.customStorages)) {
+      const cLoc = shelfStore.customStorages.find((c) => c && c.id === locId);
+      if (cLoc && cLoc.name) locName = cLoc.name;
+    }
+
+    const effExp = (isOpened && it.openedExpiryDate)
+      ? ((it.unopenedExpiryDate && it.unopenedExpiryDate < it.openedExpiryDate) ? it.unopenedExpiryDate : it.openedExpiryDate)
+      : (it.unopenedExpiryDate || '');
+    if (!effExp) return null;
+
+    const p1 = effExp.split('-');
+    const p0 = todayKey.split('-');
+    if (p1.length !== 3 || p0.length !== 3) return null;
+    const dtExp = new Date(parseInt(p1[0], 10), parseInt(p1[1], 10) - 1, parseInt(p1[2], 10), 0, 0, 0, 0);
+    const dtNow = new Date(parseInt(p0[0], 10), parseInt(p0[1], 10) - 1, parseInt(p0[2], 10), 0, 0, 0, 0);
+    const daysLeft = Math.round((dtExp.getTime() - dtNow.getTime()) / 86400000);
+
+    let statusText = '';
+    if (daysLeft < 0) statusText = '已过期 ' + Math.abs(daysLeft) + ' 天';
+    else if (daysLeft === 0) statusText = '今天到期';
+    else statusText = '剩 ' + daysLeft + ' 天';
+
+    return {
+      id: it.id,
+      name: it.name || '未命名物品',
+      stickerDataUrl: it.stickerDataUrl || '',
+      locName,
+      isOpened,
+      effExp,
+      daysLeft,
+      statusText
+    };
+  }
+
+  function renderShelfLifeBridge(isListView, selectedDateKey, todayKey) {
+    const bridgeEl = $('shelfLifeBridgeBox');
+    if (!bridgeEl) return;
+    if (isListView || typeof Sync.loadShelfLifeCache !== 'function') {
+      bridgeEl.classList.add('hidden');
+      return;
+    }
+
+    const shelfStore = Sync.loadShelfLifeCache();
+    const rawItems = (shelfStore && Array.isArray(shelfStore.items)) ? shelfStore.items : [];
+    const matched = [];
+
+    rawItems.forEach((it) => {
+      const info = computeShelfItemBridgeInfo(it, shelfStore, todayKey);
+      if (!info) return;
+      if (!selectedDateKey || selectedDateKey === todayKey) {
+        // 今日日程或全部日程：展示所有剩 <= 3 天或已过期的物品
+        if (info.daysLeft <= 3) matched.push(info);
+      } else {
+        // 点选未来某天：展示当天到期的物品
+        if (info.effExp === selectedDateKey) matched.push(info);
+      }
+    });
+
+    if (matched.length === 0) {
+      bridgeEl.classList.add('hidden');
+      bridgeEl.innerHTML = '';
+      return;
+    }
+
+    matched.sort((a, b) => a.daysLeft - b.daysLeft);
+    bridgeEl.classList.remove('hidden');
+    bridgeEl.innerHTML = `
+      <div class="glass-card shelflife-bridge-card">
+        <div class="shelflife-bridge-head">
+          <span>赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
+          <span style="font-size:11px;font-weight:500;opacity:0.85;">直接标记用完或丢弃 · 自动双向同步</span>
+        </div>
+        <div class="shelflife-bridge-list">
+          ${matched.map((m) => `
+            <div class="shelflife-bridge-row">
+              <div class="shelflife-row-left">
+                ${m.stickerDataUrl ? `<img class="shelflife-row-thumb" src="${m.stickerDataUrl}" alt="${esc(m.name)}" />` : ''}
+                <div style="min-width:0;">
+                  <div class="shelflife-row-name">${esc(m.name)}</div>
+                  <div class="shelflife-row-meta">${esc(m.locName)}${m.isOpened ? ' · 已开封' : ''} · <strong>${esc(m.statusText)}</strong></div>
+                </div>
+              </div>
+              <div class="shelflife-act-group">
+                <button type="button" class="shelf-act-btn use-up" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'consumed')">✓ 已用完</button>
+                <button type="button" class="shelf-act-btn discard" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'discarded')">✕ 已丢弃</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  function finishShelfLifeItem(itemId, endingStatus) {
+    if (typeof Sync.loadShelfLifeCache !== 'function') return;
+    const shelfStore = Sync.loadShelfLifeCache();
+    const item = (shelfStore.items || []).find((x) => x && x.id === itemId);
+    if (!item) return;
+    const prevStatus = item.status || 'active';
+    item.status = endingStatus || 'consumed';
+    item.finishedAt = Date.now();
+    item.updatedAt = Date.now();
+    Sync.updateShelfLifeItemInCloud(cfg, shelfStore);
+    renderCalendar();
+    renderTaskList();
+
+    const msg = endingStatus === 'discarded'
+      ? `✕ 已将「${item.name}」标记为已丢弃并同步至赏味志`
+      : `✓ 已将「${item.name}」标记为已用完并同步至赏味志`;
+    showToast(msg, '撤销', () => {
+      const curStore = Sync.loadShelfLifeCache();
+      const target = (curStore.items || []).find((x) => x && x.id === itemId);
+      if (target) {
+        target.status = prevStatus;
+        target.updatedAt = Date.now();
+        Sync.updateShelfLifeItemInCloud(cfg, curStore);
+        renderCalendar();
+        renderTaskList();
+      }
+    });
+  }
+
+  // 日历圆点仅标记两类：1. 有日程提醒(ddl，含赏味志到期物品)  2. 已完成(finish，含从清单打勾完成的事项)
   function buildDayMap() {
     const dayMap = new Map();
     const ensureDay = (k) => {
@@ -779,6 +920,16 @@
       if (t.completedAt) ensureDay(S.formatDateKey(t.completedAt)).finish++;
       if (t.dueDate && !t.completedAt && !t.expiredAt) ensureDay(t.dueDate).ddl++;
     });
+    if (typeof Sync.loadShelfLifeCache === 'function') {
+      const todayKey = S.formatDateKey(Date.now());
+      const shelfStore = Sync.loadShelfLifeCache();
+      ((shelfStore && shelfStore.items) || []).forEach((it) => {
+        const info = computeShelfItemBridgeInfo(it, shelfStore, todayKey);
+        if (info && info.effExp) {
+          ensureDay(info.effExp).ddl++;
+        }
+      });
+    }
     return dayMap;
   }
 
@@ -1213,7 +1364,7 @@
     if (activeTab === 'settings') renderSettings();
   }
 
-  window.TimeTraceApp = { triggerSync, switchTab, showToast, openAddModal, closeAddModal, openClockPicker, closeClockPicker, openTaskModal, closeTaskModal, checkUnsavedOnExit, renderAll, getState: () => ({ store, cfg }) };
+  window.TimeTraceApp = { triggerSync, switchTab, showToast, openAddModal, closeAddModal, openClockPicker, closeClockPicker, openTaskModal, closeTaskModal, checkUnsavedOnExit, renderAll, finishShelfLifeItem, getState: () => ({ store, cfg }) };
 
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
