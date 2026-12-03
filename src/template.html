@@ -334,8 +334,10 @@
                 <input id="newListDdlInput" type="date" class="text-field" />
                 <span class="picker-placeholder">不设 DDL（点击可设截止日）</span>
               </div>
-              <button id="clearNewListDdlBtn" type="button" class="row-mini-btn hidden">清除</button>
             </div>
+          </div>
+          <div id="clearNewListDdlRow" class="modal-sub-actions hidden">
+            <button id="clearNewListDdlBtn" type="button" class="sub-act-pill">清除截止DDL（恢复无DDL）</button>
           </div>
           <div id="listModeHintBox" class="list-mode-hint-box">
             <div id="listHintTitle" class="list-hint-title">📌 收入【📋 待办清单】· 不绑日期、不打扰日历</div>
@@ -438,17 +440,21 @@
             </div>
           </div>
 
-          <!-- 2. 提醒日期（单次日程必选，默认当天，可快捷点选） -->
-          <div id="singleDdlRow" class="modal-form-row">
-            <label class="modal-row-lbl" for="newDueInput">提醒日期</label>
-            <div class="modal-row-ctrl">
-              <div id="newDueWrap" class="picker-wrap">
-                <input id="newDueInput" type="date" class="text-field" />
-                <span class="picker-placeholder">点击选择提醒日期</span>
+          <!-- 2. 提醒日期（单次日程必选，独占整行宽度避免日期文字被挤压，快捷按钮排在下方） -->
+          <div id="singleDdlRow" class="modal-form-group-col">
+            <div class="modal-form-row">
+              <label class="modal-row-lbl" for="newDueInput">提醒日期</label>
+              <div class="modal-row-ctrl">
+                <div id="newDueWrap" class="picker-wrap">
+                  <input id="newDueInput" type="date" class="text-field" />
+                  <span class="picker-placeholder">点击选择提醒日期</span>
+                </div>
               </div>
-              <button id="quickTodayDueBtn" type="button" class="row-mini-btn">今天</button>
-              <button id="quickTmrDueBtn" type="button" class="row-mini-btn">明天</button>
-              <button id="clearNewDdlBtn" type="button" class="row-mini-btn hidden">清除</button>
+            </div>
+            <div class="modal-sub-actions">
+              <button id="quickTodayDueBtn" type="button" class="sub-act-pill">设为今天</button>
+              <button id="quickTmrDueBtn" type="button" class="sub-act-pill">设为明天</button>
+              <button id="clearNewDdlBtn" type="button" class="sub-act-pill hidden">清除日期</button>
             </div>
           </div>
 
@@ -529,14 +535,18 @@
             </select>
           </div>
         </div>
-        <div class="modal-form-row">
-          <label id="editDueDateLbl" class="modal-row-lbl" for="editDueDate">提醒日期</label>
-          <div class="modal-row-ctrl">
-            <div id="dueFieldWrap" class="picker-wrap">
-              <input id="editDueDate" type="date" class="text-field" />
-              <span id="editDuePlaceholder" class="picker-placeholder">不设 DDL（点击可设日期）</span>
+        <div class="modal-form-group-col">
+          <div class="modal-form-row">
+            <label id="editDueDateLbl" class="modal-row-lbl" for="editDueDate">提醒日期</label>
+            <div class="modal-row-ctrl">
+              <div id="dueFieldWrap" class="picker-wrap">
+                <input id="editDueDate" type="date" class="text-field" />
+                <span id="editDuePlaceholder" class="picker-placeholder">不设 DDL（点击可设日期）</span>
+              </div>
             </div>
-            <button id="clearEditDueBtn" type="button" class="row-mini-btn hidden">清除</button>
+          </div>
+          <div id="clearEditDueRow" class="modal-sub-actions hidden">
+            <button id="clearEditDueBtn" type="button" class="sub-act-pill">清除日期</button>
           </div>
         </div>
         <div class="modal-form-row">

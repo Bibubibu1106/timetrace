@@ -42,13 +42,15 @@ public class MainActivity extends Activity {
         webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor("#2B1E54"));
         setContentView(webView);
+        insetTopDp = getFallbackStatusBarDp();
 
         webView.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
             public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
                 float density = getResources().getDisplayMetrics().density;
                 if (density <= 0f) density = 1f;
-                insetTopDp = Math.round(insets.getSystemWindowInsetTop() / density);
+                int sysTopDp = Math.round(insets.getSystemWindowInsetTop() / density);
+                insetTopDp = Math.max(getFallbackStatusBarDp(), sysTopDp);
                 int rawBotDp = Math.round(insets.getSystemWindowInsetBottom() / density);
                 if (rawBotDp <= 64) {
                     insetBotDp = rawBotDp;
@@ -96,6 +98,19 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    private int getFallbackStatusBarDp() {
+        try {
+            float density = getResources().getDisplayMetrics().density;
+            if (density <= 0f) density = 1f;
+            int resId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            if (resId > 0) {
+                int px = getResources().getDimensionPixelSize(resId);
+                return Math.max(28, Math.round(px / density));
+            }
+        } catch (Exception ignored) {}
+        return 30;
     }
 
     private void injectSafeInsets() {

@@ -256,11 +256,13 @@
     }
     const lWrap = $('newListDdlWrap');
     const lClr = $('clearNewListDdlBtn');
+    const lClrRow = $('clearNewListDdlRow');
     const lInp = $('newListDdlInput');
     if (lWrap && lClr && lInp) {
       lInp.value = newListDdl || '';
       lWrap.classList.toggle('is-empty', !newListDdl);
       lClr.classList.toggle('hidden', !newListDdl);
+      if (lClrRow) lClrRow.classList.toggle('hidden', !newListDdl);
     }
     if ($('listHintTitle') && $('listHintDesc')) {
       if (newListDdl) {
@@ -1108,6 +1110,7 @@
     }
     $('dueFieldWrap').classList.toggle('is-empty', !hasDue);
     $('clearEditDueBtn').classList.toggle('hidden', !hasDue);
+    if ($('clearEditDueRow')) $('clearEditDueRow').classList.toggle('hidden', !hasDue);
     if ($('editClockTriggerBtn') && $('editClockTriggerText') && $('clearEditTimeBtn')) {
       $('editClockTriggerBtn').classList.toggle('is-empty', !editDueTime);
       $('editClockTriggerText').textContent = editDueTime ? ('提醒时间 ' + editDueTime) : '全天 · 时间随机（点击选时）';
