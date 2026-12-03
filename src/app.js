@@ -945,15 +945,23 @@
     const tasks = activeTasks();
     const nowObj = new Date();
     const curPrefix = nowObj.getFullYear() + '-' + pad2(nowObj.getMonth() + 1) + '-';
+    const dow = (nowObj.getDay() + 6) % 7; // 周一为 0
+    const mondayStartMs = new Date(nowObj.getFullYear(), nowObj.getMonth(), nowObj.getDate() - dow, 0, 0, 0, 0).getTime();
+
     const doneTasks = tasks.filter((t) => !!t.completedAt);
-    const openCnt = tasks.length - doneTasks.length;
-    const monthCreate = tasks.filter((t) => t.createdAt && S.formatDateKey(t.createdAt).startsWith(curPrefix)).length;
+    const weekDone = doneTasks.filter((t) => t.completedAt >= mondayStartMs).length;
     const monthDone = doneTasks.filter((t) => S.formatDateKey(t.completedAt).startsWith(curPrefix)).length;
 
-    $('statMonthCreate').textContent = monthCreate;
-    $('statMonthDone').textContent = monthDone;
-    $('statTotalAll').textContent = tasks.length;
-    $('myStatsSub').textContent = `当前待办 ${openCnt} 项 · 累计已完成 ${doneTasks.length} 项`;
+    // 清单消化率（仅统计真实清单事项：已完成 / (已完成 + 待办)，排除已失效与未来预生成的重复日程）
+    const listTasksValid = tasks.filter((t) => isListTask(t) && !t.expiredAt);
+    const listDoneCnt = listTasksValid.filter((t) => !!t.completedAt).length;
+    const listOpenCnt = listTasksValid.filter((t) => !t.completedAt).length;
+    const digestRate = listTasksValid.length > 0 ? Math.round((listDoneCnt / listTasksValid.length) * 100) : 0;
+
+    if ($('statWeekDone')) $('statWeekDone').textContent = weekDone;
+    if ($('statMonthDone')) $('statMonthDone').textContent = monthDone;
+    if ($('statDigestRate')) $('statDigestRate').textContent = digestRate + '%';
+    $('myStatsSub').textContent = `清单已达成 ${listDoneCnt}/${listTasksValid.length} 项（剩 ${listOpenCnt} 项待办） · 累计完成 ${doneTasks.length} 项`;
 
     const orderEl = $('dockOrderConfigList');
     if (orderEl) {
