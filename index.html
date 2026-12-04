@@ -2194,9 +2194,17 @@ window.TimeTraceSync = (function () {
   function mergeShelfStores(localShelf, remoteShelf) {
     const l = localShelf || { items: [] };
     const r = remoteShelf || { items: [] };
+    const lCfgTime = Number(l.storageConfigUpdatedAt) || 0;
+    const rCfgTime = Number(r.storageConfigUpdatedAt) || 0;
+    const newerCfg = lCfgTime >= rCfgTime ? l : r;
     return Object.assign({}, r, l, {
       schemaVersion: 4,
       updatedAt: Date.now(),
+      storageConfigUpdatedAt: Math.max(lCfgTime, rCfgTime),
+      disabledStorageIds: Array.isArray(newerCfg.disabledStorageIds) ? newerCfg.disabledStorageIds : (r.disabledStorageIds || []),
+      deletedPresetIds: Array.isArray(newerCfg.deletedPresetIds) ? newerCfg.deletedPresetIds : (r.deletedPresetIds || []),
+      presetCustomIcons: Object.assign({}, r.presetCustomIcons || {}, l.presetCustomIcons || {}),
+      barcodeMemory: Object.assign({}, r.barcodeMemory || {}, l.barcodeMemory || {}),
       customStorages: mergeById(l.customStorages, r.customStorages),
       items: mergeById(l.items, r.items)
     });
@@ -2204,73 +2212,29 @@ window.TimeTraceSync = (function () {
 
   async function syncShelfLifeFromGitee(token, primaryGistId, primaryGistObj) {
     try {
-      const targetGistIds = new Set();
-      if (primaryGistId) targetGistIds.add(primaryGistId);
-      let mergedRemoteShelf = null;
+      if (!primaryGistId) return;
+      let remoteShelf = null;
 
+      // 两个 App 共用同一个 Gist：直接从当前 Gist 读取 shelflife_keeper_sync_v1.json
       if (primaryGistObj && primaryGistObj.files && primaryGistObj.files[SHELFLIFE_FILENAME] && primaryGistObj.files[SHELFLIFE_FILENAME].content) {
         try {
-          mergedRemoteShelf = JSON.parse(primaryGistObj.files[SHELFLIFE_FILENAME].content);
+          remoteShelf = JSON.parse(primaryGistObj.files[SHELFLIFE_FILENAME].content);
         } catch (e) {}
       }
 
-      const linkedGistId = localStorage.getItem(SHELFLIFE_GIST_ID_KEY) || '';
-      if (linkedGistId && linkedGistId !== primaryGistId) {
-        const rRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(linkedGistId) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now());
-        if (rRes.ok) {
-          const gObj = await rRes.json();
-          if (gObj.files && gObj.files[SHELFLIFE_FILENAME] && gObj.files[SHELFLIFE_FILENAME].content) {
-            try {
-              const otherShelf = JSON.parse(gObj.files[SHELFLIFE_FILENAME].content);
-              mergedRemoteShelf = mergedRemoteShelf ? mergeShelfStores(mergedRemoteShelf, otherShelf) : otherShelf;
-              targetGistIds.add(linkedGistId);
-            } catch (e) {}
-          }
-        }
-      }
-
-      // 同时扫描该令牌下所有含 shelflife_keeper_sync_v1.json 的 Gist，彻底避免新旧 Gist ID 不一致导致不同步
-      const listRes = await fetch(GITEE_GISTS_API + '?access_token=' + encodeURIComponent(token) + '&per_page=15&_t=' + Date.now());
-      if (listRes.ok) {
-        const gists = await listRes.json();
-        if (Array.isArray(gists)) {
-          for (let i = 0; i < gists.length; i++) {
-            const g = gists[i];
-            if (g && g.id && g.files && g.files[SHELFLIFE_FILENAME]) {
-              targetGistIds.add(g.id);
-              localStorage.setItem(SHELFLIFE_GIST_ID_KEY, g.id);
-              if (g.id !== primaryGistId && g.id !== linkedGistId) {
-                const dRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(g.id) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now());
-                if (dRes.ok) {
-                  const dObj = await dRes.json();
-                  if (dObj.files && dObj.files[SHELFLIFE_FILENAME] && dObj.files[SHELFLIFE_FILENAME].content) {
-                    try {
-                      const foundShelf = JSON.parse(dObj.files[SHELFLIFE_FILENAME].content);
-                      mergedRemoteShelf = mergedRemoteShelf ? mergeShelfStores(mergedRemoteShelf, foundShelf) : foundShelf;
-                    } catch (e) {}
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-
       const localShelf = loadShelfLifeCache();
-      if (mergedRemoteShelf || (localShelf && Array.isArray(localShelf.items) && localShelf.items.length > 0)) {
-        const finalShelf = mergeShelfStores(localShelf, mergedRemoteShelf || { items: [] });
-        saveShelfLifeCache(finalShelf);
-        const idsArr = Array.from(targetGistIds);
-        for (let i = 0; i < idsArr.length; i++) {
-          await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(idsArr[i]), {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json;charset=UTF-8' },
-            body: JSON.stringify({
-              access_token: token,
-              files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(finalShelf) } }
-            })
-          });
-        }
+      if (remoteShelf && Array.isArray(remoteShelf.items)) {
+        const mergedShelf = mergeShelfStores(localShelf, remoteShelf);
+        saveShelfLifeCache(mergedShelf);
+        // 若时光待办本地有更新（例如刚标记已用完/已丢弃），立即回写到同一个 Gist
+        await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(primaryGistId), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+          body: JSON.stringify({
+            access_token: token,
+            files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(mergedShelf) } }
+          })
+        });
       }
     } catch (e) {}
   }
@@ -2278,39 +2242,31 @@ window.TimeTraceSync = (function () {
   async function updateShelfLifeItemInCloud(cfg, updatedShelfStore) {
     saveShelfLifeCache(updatedShelfStore);
     const token = (cfg && cfg.giteeToken || '').trim();
-    if (!token) return;
-    const primaryGistId = (cfg && cfg.gistId || '').trim();
-    const linkedGistId = (localStorage.getItem(SHELFLIFE_GIST_ID_KEY) || '').trim();
-    const targetIds = Array.from(new Set([primaryGistId, linkedGistId].filter(Boolean)));
-    if (targetIds.length === 0) return;
+    const gistId = (cfg && cfg.gistId || '').trim();
+    if (!token || !gistId) return false;
 
     try {
-      let merged = updatedShelfStore;
-      for (let i = 0; i < targetIds.length; i++) {
-        const gid = targetIds[i];
-        const getRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(gid) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now());
-        if (getRes.ok) {
-          const gObj = await getRes.json();
-          if (gObj.files && gObj.files[SHELFLIFE_FILENAME] && gObj.files[SHELFLIFE_FILENAME].content) {
-            try {
-              const remoteShelf = JSON.parse(gObj.files[SHELFLIFE_FILENAME].content);
-              merged = mergeShelfStores(merged, remoteShelf);
-            } catch (e) {}
-          }
+      // 第一时间直接 PATCH 共用的 Gist（仅需 ~150ms），确保切到赏味志时云端已是最新状态
+      const patchRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(gistId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+        body: JSON.stringify({
+          access_token: token,
+          files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(updatedShelfStore) } }
+        })
+      });
+      if (patchRes.ok) {
+        const gObj = await patchRes.json();
+        if (gObj && gObj.files && gObj.files[SHELFLIFE_FILENAME] && gObj.files[SHELFLIFE_FILENAME].content) {
+          try {
+            const remoteShelf = JSON.parse(gObj.files[SHELFLIFE_FILENAME].content);
+            saveShelfLifeCache(mergeShelfStores(updatedShelfStore, remoteShelf));
+          } catch (e) {}
         }
-      }
-      saveShelfLifeCache(merged);
-      for (let i = 0; i < targetIds.length; i++) {
-        await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(targetIds[i]), {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json;charset=UTF-8' },
-          body: JSON.stringify({
-            access_token: token,
-            files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(merged) } }
-          })
-        });
+        return true;
       }
     } catch (e) {}
+    return false;
   }
 
   async function createGiteeVault(token, initialStore) {
