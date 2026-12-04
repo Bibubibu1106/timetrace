@@ -1149,22 +1149,41 @@ body.kb-open .bottom-dock {
 .shelflife-bridge-card {
   margin-bottom: 12px;
   padding: 12px 14px;
-  border: 1px solid rgba(56, 189, 248, 0.32);
-  background: linear-gradient(135deg, rgba(14, 116, 144, 0.24) 0%, rgba(30, 58, 138, 0.20) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  background: linear-gradient(135deg, rgba(16, 42, 67, 0.88) 0%, rgba(23, 37, 84, 0.86) 100%);
+  box-shadow: 0 10px 26px rgba(10, 18, 42, 0.22);
+}
+
+[data-theme="light"] .shelflife-bridge-card {
+  background: linear-gradient(135deg, rgba(240, 248, 255, 0.96) 0%, rgba(255, 255, 255, 0.95) 100%);
+  border: 1.5px solid rgba(46, 130, 196, 0.36);
+  box-shadow: 0 8px 22px rgba(31, 41, 88, 0.12);
 }
 
 .shelflife-bridge-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #BAE6FD;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  font-weight: 800;
+  color: #E0F2FE;
   margin-bottom: 9px;
 }
 
+.shelflife-bridge-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: #BAE6FD;
+}
+
 [data-theme="light"] .shelflife-bridge-head {
-  color: #0369A1;
+  color: #0C4A6E;
+}
+
+[data-theme="light"] .shelflife-bridge-sub {
+  color: #3B6E8C;
 }
 
 .shelflife-bridge-list {
@@ -1178,15 +1197,16 @@ body.kb-open .bottom-dock {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.10);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 [data-theme="light"] .shelflife-bridge-row {
-  background: rgba(255, 255, 255, 0.72);
-  border-color: rgba(14, 116, 144, 0.16);
+  background: #FFFFFF;
+  border: 1px solid rgba(46, 130, 196, 0.20);
+  box-shadow: 0 2px 8px rgba(14, 116, 144, 0.06);
 }
 
 .shelflife-row-left {
@@ -1206,17 +1226,35 @@ body.kb-open .bottom-dock {
 }
 
 .shelflife-row-name {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
+  color: #F8FAFC;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+[data-theme="light"] .shelflife-row-name {
+  color: #172554;
+}
+
 .shelflife-row-meta {
-  font-size: 11px;
-  opacity: 0.82;
+  font-size: 11.5px;
+  color: #CBD5E1;
   white-space: nowrap;
+}
+
+[data-theme="light"] .shelflife-row-meta {
+  color: #475569;
+}
+
+.shelflife-row-meta strong {
+  color: #FBBF24;
+  font-weight: 700;
+}
+
+[data-theme="light"] .shelflife-row-meta strong {
+  color: #D97706;
 }
 
 .shelflife-act-group {
@@ -3352,8 +3390,8 @@ window.TimeTraceSync = (function () {
     bridgeEl.innerHTML = `
       <div class="glass-card shelflife-bridge-card">
         <div class="shelflife-bridge-head">
-          <span>赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
-          <span style="font-size:11px;font-weight:500;opacity:0.85;">直接标记用完或丢弃 · 自动双向同步</span>
+          <span>❄️ 赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
+          <span class="shelflife-bridge-sub">点已用完可顺手加入采购清单</span>
         </div>
         <div class="shelflife-bridge-list">
           ${matched.map((m) => `

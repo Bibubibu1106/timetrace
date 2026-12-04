@@ -856,8 +856,8 @@
     bridgeEl.innerHTML = `
       <div class="glass-card shelflife-bridge-card">
         <div class="shelflife-bridge-head">
-          <span>赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
-          <span style="font-size:11px;font-weight:500;opacity:0.85;">直接标记用完或丢弃 · 自动双向同步</span>
+          <span>❄️ 赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
+          <span class="shelflife-bridge-sub">点已用完可顺手加入采购清单</span>
         </div>
         <div class="shelflife-bridge-list">
           ${matched.map((m) => `
