@@ -1,4 +1,4 @@
-const CACHE_NAME = 'timetrace-todo-v46';
+const CACHE_NAME = 'timetrace-todo-v47';
 const ASSETS = [
   './',
   './index.html',
