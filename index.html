@@ -1577,16 +1577,14 @@ body.kb-open .bottom-dock {
           </div>
         </div>
 
-        <div class="glass-card setting-panel links-memo-panel">
-          <h2 class="panel-title">常用网址备忘录</h2>
-          <p class="panel-desc">内置通用云同步管理入口，也可自行添加常用网址保存在本机</p>
-          <div id="quickLinksList" class="links-list"></div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
-            <input id="customLinkNameInput" type="text" class="text-field" placeholder="网址名称" style="flex:1;min-width:120px" />
-            <input id="customLinkUrlInput" type="url" class="text-field" placeholder="https://..." style="flex:1.4;min-width:160px" />
-            <button id="addCustomLinkBtn" type="button" class="btn-soft btn-primary" style="height:38px;flex-shrink:0">+ 添加网址</button>
-          </div>
-        </div>
+        <footer class="links-memo-panel" style="grid-column:1/-1;text-align:center;padding:6px 10px 16px;display:flex;flex-direction:column;align-items:center;gap:8px;">
+          <button type="button" data-open-url="https://github.com/Bibubibu1106/timetrace" style="border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.14);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#F8FAFC;padding:6px 15px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+            <span>📦 GitHub 仓库：github.com/Bibubibu1106/timetrace ↗</span>
+          </button>
+          <button type="button" data-open-url="https://bibubibu1106.github.io/timetrace/" style="border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.14);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#F8FAFC;padding:6px 15px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:4px;">
+            <span>🌐 在线网页版：bibubibu1106.github.io/timetrace ↗</span>
+          </button>
+        </footer>
       </div>
     </section>
 
