@@ -83,38 +83,50 @@ window.TimeTraceSync = (function () {
 
   async function syncShelfLifeFromGitee(token, primaryGistId, primaryGistObj) {
     try {
-      let targetGistId = primaryGistId;
-      let remoteShelf = null;
+      const targetGistIds = new Set();
+      if (primaryGistId) targetGistIds.add(primaryGistId);
+      let mergedRemoteShelf = null;
 
       if (primaryGistObj && primaryGistObj.files && primaryGistObj.files[SHELFLIFE_FILENAME] && primaryGistObj.files[SHELFLIFE_FILENAME].content) {
-        remoteShelf = JSON.parse(primaryGistObj.files[SHELFLIFE_FILENAME].content);
-        localStorage.setItem(SHELFLIFE_GIST_ID_KEY, primaryGistId);
-      } else {
-        let linkedGistId = localStorage.getItem(SHELFLIFE_GIST_ID_KEY) || '';
-        if (linkedGistId && linkedGistId !== primaryGistId) {
-          const rRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(linkedGistId) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now());
-          if (rRes.ok) {
-            const gObj = await rRes.json();
-            if (gObj.files && gObj.files[SHELFLIFE_FILENAME] && gObj.files[SHELFLIFE_FILENAME].content) {
-              remoteShelf = JSON.parse(gObj.files[SHELFLIFE_FILENAME].content);
-              targetGistId = linkedGistId;
-            }
+        try {
+          mergedRemoteShelf = JSON.parse(primaryGistObj.files[SHELFLIFE_FILENAME].content);
+        } catch (e) {}
+      }
+
+      const linkedGistId = localStorage.getItem(SHELFLIFE_GIST_ID_KEY) || '';
+      if (linkedGistId && linkedGistId !== primaryGistId) {
+        const rRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(linkedGistId) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now());
+        if (rRes.ok) {
+          const gObj = await rRes.json();
+          if (gObj.files && gObj.files[SHELFLIFE_FILENAME] && gObj.files[SHELFLIFE_FILENAME].content) {
+            try {
+              const otherShelf = JSON.parse(gObj.files[SHELFLIFE_FILENAME].content);
+              mergedRemoteShelf = mergedRemoteShelf ? mergeShelfStores(mergedRemoteShelf, otherShelf) : otherShelf;
+              targetGistIds.add(linkedGistId);
+            } catch (e) {}
           }
         }
-        if (!remoteShelf) {
-          const listRes = await fetch(GITEE_GISTS_API + '?access_token=' + encodeURIComponent(token) + '&per_page=15&_t=' + Date.now());
-          if (listRes.ok) {
-            const gists = await listRes.json();
-            if (Array.isArray(gists)) {
-              const found = gists.find((g) => g && g.files && g.files[SHELFLIFE_FILENAME]);
-              if (found && found.id) {
-                localStorage.setItem(SHELFLIFE_GIST_ID_KEY, found.id);
-                targetGistId = found.id;
-                const dRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(found.id) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now());
+      }
+
+      // 同时扫描该令牌下所有含 shelflife_keeper_sync_v1.json 的 Gist，彻底避免新旧 Gist ID 不一致导致不同步
+      const listRes = await fetch(GITEE_GISTS_API + '?access_token=' + encodeURIComponent(token) + '&per_page=15&_t=' + Date.now());
+      if (listRes.ok) {
+        const gists = await listRes.json();
+        if (Array.isArray(gists)) {
+          for (let i = 0; i < gists.length; i++) {
+            const g = gists[i];
+            if (g && g.id && g.files && g.files[SHELFLIFE_FILENAME]) {
+              targetGistIds.add(g.id);
+              localStorage.setItem(SHELFLIFE_GIST_ID_KEY, g.id);
+              if (g.id !== primaryGistId && g.id !== linkedGistId) {
+                const dRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(g.id) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now());
                 if (dRes.ok) {
                   const dObj = await dRes.json();
                   if (dObj.files && dObj.files[SHELFLIFE_FILENAME] && dObj.files[SHELFLIFE_FILENAME].content) {
-                    remoteShelf = JSON.parse(dObj.files[SHELFLIFE_FILENAME].content);
+                    try {
+                      const foundShelf = JSON.parse(dObj.files[SHELFLIFE_FILENAME].content);
+                      mergedRemoteShelf = mergedRemoteShelf ? mergeShelfStores(mergedRemoteShelf, foundShelf) : foundShelf;
+                    } catch (e) {}
                   }
                 }
               }
@@ -123,18 +135,18 @@ window.TimeTraceSync = (function () {
         }
       }
 
-      if (remoteShelf && Array.isArray(remoteShelf.items)) {
-        const localShelf = loadShelfLifeCache();
-        const mergedShelf = mergeShelfStores(localShelf, remoteShelf);
-        saveShelfLifeCache(mergedShelf);
-        // 若本地有刚在时光待办里标记用完/丢弃的改动，回写到云端
-        if (targetGistId) {
-          await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(targetGistId), {
+      const localShelf = loadShelfLifeCache();
+      if (mergedRemoteShelf || (localShelf && Array.isArray(localShelf.items) && localShelf.items.length > 0)) {
+        const finalShelf = mergeShelfStores(localShelf, mergedRemoteShelf || { items: [] });
+        saveShelfLifeCache(finalShelf);
+        const idsArr = Array.from(targetGistIds);
+        for (let i = 0; i < idsArr.length; i++) {
+          await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(idsArr[i]), {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json;charset=UTF-8' },
             body: JSON.stringify({
               access_token: token,
-              files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(mergedShelf) } }
+              files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(finalShelf) } }
             })
           });
         }
@@ -145,17 +157,38 @@ window.TimeTraceSync = (function () {
   async function updateShelfLifeItemInCloud(cfg, updatedShelfStore) {
     saveShelfLifeCache(updatedShelfStore);
     const token = (cfg && cfg.giteeToken || '').trim();
-    const targetGistId = localStorage.getItem(SHELFLIFE_GIST_ID_KEY) || (cfg && cfg.gistId || '').trim();
-    if (!token || !targetGistId) return;
+    if (!token) return;
+    const primaryGistId = (cfg && cfg.gistId || '').trim();
+    const linkedGistId = (localStorage.getItem(SHELFLIFE_GIST_ID_KEY) || '').trim();
+    const targetIds = Array.from(new Set([primaryGistId, linkedGistId].filter(Boolean)));
+    if (targetIds.length === 0) return;
+
     try {
-      await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(targetGistId), {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json;charset=UTF-8' },
-        body: JSON.stringify({
-          access_token: token,
-          files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(updatedShelfStore) } }
-        })
-      });
+      let merged = updatedShelfStore;
+      for (let i = 0; i < targetIds.length; i++) {
+        const gid = targetIds[i];
+        const getRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(gid) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now());
+        if (getRes.ok) {
+          const gObj = await getRes.json();
+          if (gObj.files && gObj.files[SHELFLIFE_FILENAME] && gObj.files[SHELFLIFE_FILENAME].content) {
+            try {
+              const remoteShelf = JSON.parse(gObj.files[SHELFLIFE_FILENAME].content);
+              merged = mergeShelfStores(merged, remoteShelf);
+            } catch (e) {}
+          }
+        }
+      }
+      saveShelfLifeCache(merged);
+      for (let i = 0; i < targetIds.length; i++) {
+        await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(targetIds[i]), {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+          body: JSON.stringify({
+            access_token: token,
+            files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(merged) } }
+          })
+        });
+      }
     } catch (e) {}
   }
 
