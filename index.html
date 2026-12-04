@@ -1479,9 +1479,21 @@ body.kb-open .bottom-dock {
             </div>
           </div>
 
-          <div class="field-group" style="margin-bottom:0">
+          <div class="field-group" style="margin-bottom:13px">
             <label class="field-label">2. 底部胶囊栏顺序（按住任意按钮左右拖动即可换位）</label>
             <div id="dockOrderConfigList" class="dock-drag-track" aria-label="拖动调整胶囊栏顺序"></div>
+          </div>
+
+          <div class="field-group" style="margin-bottom:0;padding-top:10px;border-top:1px solid var(--divider)">
+            <label class="field-label">3.「赏味志」临期物品在本 App【今日日程】置顶提醒天数</label>
+            <div id="todoShelfAlertChips" class="start-page-chips" style="margin-bottom:4px">
+              <button type="button" class="chip" data-todo-shelf-days="1">剩 1 天</button>
+              <button type="button" class="chip" data-todo-shelf-days="2">剩 2 天</button>
+              <button type="button" class="chip active" data-todo-shelf-days="3">剩 3 天 (默认)</button>
+              <button type="button" class="chip" data-todo-shelf-days="5">剩 5 天</button>
+              <button type="button" class="chip" data-todo-shelf-days="7">剩 7 天</button>
+              <button type="button" class="chip" data-todo-shelf-days="14">剩 14 天</button>
+            </div>
           </div>
         </div>
 
@@ -2210,6 +2222,14 @@ window.TimeTraceSync = (function () {
     const mergedItems = mergeById(l.items, r.items).filter(
       (it) => it && it.id && !(deletedItemIds[it.id] && deletedItemIds[it.id] >= (Number(it.updatedAt) || 0))
     );
+    const lAlert = (l.alertConfig && typeof l.alertConfig === 'object') ? l.alertConfig : {};
+    const rAlert = (r.alertConfig && typeof r.alertConfig === 'object') ? r.alertConfig : {};
+    const newerAlert = (Number(lAlert.updatedAt) || 0) >= (Number(rAlert.updatedAt) || 0) ? lAlert : rAlert;
+    const alertConfig = {
+      shelfDays: Number(newerAlert.shelfDays) > 0 ? Number(newerAlert.shelfDays) : 7,
+      todoDays: Number(newerAlert.todoDays) > 0 ? Number(newerAlert.todoDays) : 3,
+      updatedAt: Math.max(Number(lAlert.updatedAt) || 0, Number(rAlert.updatedAt) || 0)
+    };
     return Object.assign({}, r, l, {
       schemaVersion: 4,
       updatedAt: Date.now(),
@@ -2219,6 +2239,7 @@ window.TimeTraceSync = (function () {
       presetCustomIcons: Object.assign({}, r.presetCustomIcons || {}, l.presetCustomIcons || {}),
       barcodeMemory: Object.assign({}, r.barcodeMemory || {}, l.barcodeMemory || {}),
       deletedItemIds,
+      alertConfig,
       customStorages: mergeById(l.customStorages, r.customStorages),
       items: mergedItems
     });
@@ -3358,6 +3379,16 @@ window.TimeTraceSync = (function () {
     };
   }
 
+  function getTodoShelfAlertDays(shelfStore) {
+    if (shelfStore && shelfStore.alertConfig && Number(shelfStore.alertConfig.todoDays) > 0) {
+      return Number(shelfStore.alertConfig.todoDays);
+    }
+    if (Number(cfg.shelfTodoAlertDays) > 0) {
+      return Number(cfg.shelfTodoAlertDays);
+    }
+    return 3;
+  }
+
   function renderShelfLifeBridge(isListView, selectedDateKey, todayKey) {
     const bridgeEl = $('shelfLifeBridgeBox');
     if (!bridgeEl) return;
@@ -3367,6 +3398,7 @@ window.TimeTraceSync = (function () {
     }
 
     const shelfStore = Sync.loadShelfLifeCache();
+    const todoAlertDays = getTodoShelfAlertDays(shelfStore);
     const rawItems = (shelfStore && Array.isArray(shelfStore.items)) ? shelfStore.items : [];
     const matched = [];
 
@@ -3374,8 +3406,8 @@ window.TimeTraceSync = (function () {
       const info = computeShelfItemBridgeInfo(it, shelfStore, todayKey);
       if (!info) return;
       if (!selectedDateKey || selectedDateKey === todayKey) {
-        // 今日日程或全部日程：展示所有剩 <= 3 天或已过期的物品
-        if (info.daysLeft <= 3) matched.push(info);
+        // 今日日程或全部日程：展示所有剩 <= todoAlertDays 天或已过期的物品
+        if (info.daysLeft <= todoAlertDays) matched.push(info);
       } else {
         // 点选未来某天：展示当天到期的物品
         if (info.effExp === selectedDateKey) matched.push(info);
@@ -3393,7 +3425,7 @@ window.TimeTraceSync = (function () {
     bridgeEl.innerHTML = `
       <div class="glass-card shelflife-bridge-card">
         <div class="shelflife-bridge-head">
-          <span>❄️ 赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
+          <span>❄️ 赏味志 · 临期保鲜提醒 (${matched.length}件 · ≤${todoAlertDays}天)</span>
           <span class="shelflife-bridge-sub">点已用完可顺手加入采购清单</span>
         </div>
         <div class="shelflife-bridge-list">
@@ -3715,6 +3747,11 @@ window.TimeTraceSync = (function () {
     const curStart = cfg.startPage || 'todo';
     document.querySelectorAll('#startPageChips [data-start-page]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.startPage === curStart);
+    });
+    const shelfStoreForAlert = typeof Sync.loadShelfLifeCache === 'function' ? Sync.loadShelfLifeCache() : null;
+    const curTodoAlertDays = getTodoShelfAlertDays(shelfStoreForAlert);
+    document.querySelectorAll('#todoShelfAlertChips [data-todo-shelf-days]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.todoShelfDays) === curTodoAlertDays);
     });
 
     $('syncModeSelect').value = cfg.mode || 'gitee';
@@ -4907,6 +4944,30 @@ window.TimeTraceSync = (function () {
         renderSettings();
         const lblMap = { todo: '【日程提醒】', list: '【待办清单】', add: '【添加新事项】' };
         showToast('已设置打开 App 默认进入' + (lblMap[cfg.startPage] || '【日程提醒】'));
+      });
+    }
+    if ($('todoShelfAlertChips')) {
+      $('todoShelfAlertChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-todo-shelf-days]');
+        if (!btn) return;
+        const days = Math.max(1, Math.min(365, parseInt(btn.dataset.todoShelfDays, 10) || 3));
+        cfg.shelfTodoAlertDays = days;
+        S.saveConfig(cfg);
+        if (typeof Sync.loadShelfLifeCache === 'function') {
+          const shelfStore = Sync.loadShelfLifeCache();
+          const prevShelfDays = (shelfStore.alertConfig && Number(shelfStore.alertConfig.shelfDays) > 0)
+            ? Number(shelfStore.alertConfig.shelfDays)
+            : 7;
+          shelfStore.alertConfig = {
+            shelfDays: prevShelfDays,
+            todoDays: days,
+            updatedAt: Date.now() + 1000
+          };
+          Sync.updateShelfLifeItemInCloud(cfg, shelfStore);
+        }
+        renderSettings();
+        renderTaskList();
+        showToast(`✓ 已设置提前 ${days} 天在【今日日程】置顶提醒赏味志临期物品`);
       });
     }
     if ($('dockOrderConfigList')) {

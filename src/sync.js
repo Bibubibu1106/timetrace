@@ -89,6 +89,14 @@ window.TimeTraceSync = (function () {
     const mergedItems = mergeById(l.items, r.items).filter(
       (it) => it && it.id && !(deletedItemIds[it.id] && deletedItemIds[it.id] >= (Number(it.updatedAt) || 0))
     );
+    const lAlert = (l.alertConfig && typeof l.alertConfig === 'object') ? l.alertConfig : {};
+    const rAlert = (r.alertConfig && typeof r.alertConfig === 'object') ? r.alertConfig : {};
+    const newerAlert = (Number(lAlert.updatedAt) || 0) >= (Number(rAlert.updatedAt) || 0) ? lAlert : rAlert;
+    const alertConfig = {
+      shelfDays: Number(newerAlert.shelfDays) > 0 ? Number(newerAlert.shelfDays) : 7,
+      todoDays: Number(newerAlert.todoDays) > 0 ? Number(newerAlert.todoDays) : 3,
+      updatedAt: Math.max(Number(lAlert.updatedAt) || 0, Number(rAlert.updatedAt) || 0)
+    };
     return Object.assign({}, r, l, {
       schemaVersion: 4,
       updatedAt: Date.now(),
@@ -98,6 +106,7 @@ window.TimeTraceSync = (function () {
       presetCustomIcons: Object.assign({}, r.presetCustomIcons || {}, l.presetCustomIcons || {}),
       barcodeMemory: Object.assign({}, r.barcodeMemory || {}, l.barcodeMemory || {}),
       deletedItemIds,
+      alertConfig,
       customStorages: mergeById(l.customStorages, r.customStorages),
       items: mergedItems
     });

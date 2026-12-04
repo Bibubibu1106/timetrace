@@ -821,6 +821,16 @@
     };
   }
 
+  function getTodoShelfAlertDays(shelfStore) {
+    if (shelfStore && shelfStore.alertConfig && Number(shelfStore.alertConfig.todoDays) > 0) {
+      return Number(shelfStore.alertConfig.todoDays);
+    }
+    if (Number(cfg.shelfTodoAlertDays) > 0) {
+      return Number(cfg.shelfTodoAlertDays);
+    }
+    return 3;
+  }
+
   function renderShelfLifeBridge(isListView, selectedDateKey, todayKey) {
     const bridgeEl = $('shelfLifeBridgeBox');
     if (!bridgeEl) return;
@@ -830,6 +840,7 @@
     }
 
     const shelfStore = Sync.loadShelfLifeCache();
+    const todoAlertDays = getTodoShelfAlertDays(shelfStore);
     const rawItems = (shelfStore && Array.isArray(shelfStore.items)) ? shelfStore.items : [];
     const matched = [];
 
@@ -837,8 +848,8 @@
       const info = computeShelfItemBridgeInfo(it, shelfStore, todayKey);
       if (!info) return;
       if (!selectedDateKey || selectedDateKey === todayKey) {
-        // 今日日程或全部日程：展示所有剩 <= 3 天或已过期的物品
-        if (info.daysLeft <= 3) matched.push(info);
+        // 今日日程或全部日程：展示所有剩 <= todoAlertDays 天或已过期的物品
+        if (info.daysLeft <= todoAlertDays) matched.push(info);
       } else {
         // 点选未来某天：展示当天到期的物品
         if (info.effExp === selectedDateKey) matched.push(info);
@@ -856,7 +867,7 @@
     bridgeEl.innerHTML = `
       <div class="glass-card shelflife-bridge-card">
         <div class="shelflife-bridge-head">
-          <span>❄️ 赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
+          <span>❄️ 赏味志 · 临期保鲜提醒 (${matched.length}件 · ≤${todoAlertDays}天)</span>
           <span class="shelflife-bridge-sub">点已用完可顺手加入采购清单</span>
         </div>
         <div class="shelflife-bridge-list">
@@ -1178,6 +1189,11 @@
     const curStart = cfg.startPage || 'todo';
     document.querySelectorAll('#startPageChips [data-start-page]').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.startPage === curStart);
+    });
+    const shelfStoreForAlert = typeof Sync.loadShelfLifeCache === 'function' ? Sync.loadShelfLifeCache() : null;
+    const curTodoAlertDays = getTodoShelfAlertDays(shelfStoreForAlert);
+    document.querySelectorAll('#todoShelfAlertChips [data-todo-shelf-days]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.todoShelfDays) === curTodoAlertDays);
     });
 
     $('syncModeSelect').value = cfg.mode || 'gitee';
@@ -2370,6 +2386,30 @@
         renderSettings();
         const lblMap = { todo: '【日程提醒】', list: '【待办清单】', add: '【添加新事项】' };
         showToast('已设置打开 App 默认进入' + (lblMap[cfg.startPage] || '【日程提醒】'));
+      });
+    }
+    if ($('todoShelfAlertChips')) {
+      $('todoShelfAlertChips').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-todo-shelf-days]');
+        if (!btn) return;
+        const days = Math.max(1, Math.min(365, parseInt(btn.dataset.todoShelfDays, 10) || 3));
+        cfg.shelfTodoAlertDays = days;
+        S.saveConfig(cfg);
+        if (typeof Sync.loadShelfLifeCache === 'function') {
+          const shelfStore = Sync.loadShelfLifeCache();
+          const prevShelfDays = (shelfStore.alertConfig && Number(shelfStore.alertConfig.shelfDays) > 0)
+            ? Number(shelfStore.alertConfig.shelfDays)
+            : 7;
+          shelfStore.alertConfig = {
+            shelfDays: prevShelfDays,
+            todoDays: days,
+            updatedAt: Date.now() + 1000
+          };
+          Sync.updateShelfLifeItemInCloud(cfg, shelfStore);
+        }
+        renderSettings();
+        renderTaskList();
+        showToast(`✓ 已设置提前 ${days} 天在【今日日程】置顶提醒赏味志临期物品`);
       });
     }
     if ($('dockOrderConfigList')) {
