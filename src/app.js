@@ -1250,9 +1250,15 @@
     if (isBound && !$('pairCodeInput').value) {
       try { $('pairCodeInput').value = Sync.encodePairCode(cfg); } catch (e) {}
     }
-    $('lastSyncText').textContent = isBound
-      ? (cfg.lastSyncAt ? ('上次同步：' + S.formatFullTime(cfg.lastSyncAt)) : '已绑定云同步')
-      : '尚未绑定云同步';
+    if ($('lastSyncText')) {
+      if (cfg.lastSyncAt) {
+        const dt = new Date(cfg.lastSyncAt);
+        const mdHms = pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()) + ' ' + pad2(dt.getHours()) + ':' + pad2(dt.getMinutes()) + ':' + pad2(dt.getSeconds());
+        $('lastSyncText').textContent = '✓ ' + mdHms;
+      } else {
+        $('lastSyncText').textContent = isBound ? '待同步' : '尚未云同步';
+      }
+    }
     if ($('createVaultBtn')) {
       $('createVaultBtn').textContent = cfg.gistId ? '已创建同步库（无需再点）' : '首台设备：一键创建同步库';
     }
