@@ -3821,9 +3821,19 @@ window.TimeTraceSync = (function () {
     if ($('startPageSelect')) $('startPageSelect').value = cfg.startPage || 'todo';
   }
 
+  function formatSyncClockHm(ms) {
+    if (!ms) return '';
+    const d = new Date(ms);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+
   function updateSyncBadge(state, text) {
+    let finalTxt = text;
+    if (state === 'ok' && (text === '已同步' || text === '已绑定') && cfg.lastSyncAt) {
+      finalTxt = '已同步 ' + formatSyncClockHm(cfg.lastSyncAt);
+    }
     ['syncDot', 'sideSyncDot'].forEach((id) => { if ($(id)) $(id).className = 'sync-dot ' + (state || ''); });
-    ['syncLabel', 'sideSyncLabel'].forEach((id) => { if ($(id)) $(id).textContent = text; });
+    ['syncLabel', 'sideSyncLabel'].forEach((id) => { if ($(id)) $(id).textContent = finalTxt; });
   }
 
   async function triggerSync(silent) {
