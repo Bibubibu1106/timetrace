@@ -1215,13 +1215,10 @@
     }
     const footEl = $('todoStorageFootprintLabel');
     if (footEl) {
-      const openCnt = tasks.filter((t) => !t.completedAt && !t.expiredAt).length;
-      const doneCnt = doneTasks.length;
-      const expCnt = tasks.filter((t) => !t.completedAt && !!t.expiredAt).length;
       const bytes = JSON.stringify(store || {}).length;
       const kb = Math.max(1, Math.round(bytes / 1024));
       const mbText = kb >= 1024 ? (kb / 1024).toFixed(2) + ' MB' : kb + ' KB';
-      footEl.textContent = `存储：${mbText}（待办 ${openCnt} · 已完 ${doneCnt}${expCnt ? ' · 失效 ' + expCnt : ''}）`;
+      footEl.textContent = `存储：${mbText}`;
     }
 
     const linksEl = $('quickLinksList');
