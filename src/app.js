@@ -880,11 +880,53 @@
     `;
   }
 
+  function addShelfItemToShoppingList(itemName, locName) {
+    const cleanName = String(itemName || '').trim() || '未命名物品';
+    const taskTitle = '采购：' + cleanName;
+    const now = Date.now();
+    const existing = activeTasks().find(
+      (t) => !t.completedAt && !t.expiredAt && (t.title === taskTitle || t.title === cleanName)
+    );
+    if (existing) {
+      existing.updatedAt = now;
+      S.saveStore(store);
+      renderAll();
+      showToast(`✓「${taskTitle}」已在【待办清单】中`, '查看清单', () => switchTab('list'), { primary: true });
+      return;
+    }
+    const shopCat = activeCategories().find((c) => c.id === 'cat_shop' || c.name === '购物');
+    const catId = shopCat ? shopCat.id : (activeCategories()[0] ? activeCategories()[0].id : 'cat_life');
+    store.tasks.unshift({
+      id: S.uid('t'),
+      title: taskTitle,
+      note: '来自「赏味志」用完补货提醒' + (locName ? ('（原存放位置：' + locName + '）') : ''),
+      completeNote: '',
+      categoryId: catId,
+      taskKind: 'list',
+      starred: false,
+      dueDate: null,
+      dueTime: null,
+      createdAt: now,
+      completedAt: null,
+      expiredAt: null,
+      updatedAt: now,
+      deletedAt: null
+    });
+    S.saveStore(store);
+    renderAll();
+    refreshGuardBadge();
+    scheduleAutoSync();
+    showToast(`✓ 已将「${taskTitle}」加入【待办清单】`, '查看清单', () => switchTab('list'), { primary: true });
+  }
+
   function finishShelfLifeItem(itemId, endingStatus) {
     if (typeof Sync.loadShelfLifeCache !== 'function') return;
     const shelfStore = Sync.loadShelfLifeCache();
     const item = (shelfStore.items || []).find((x) => x && x.id === itemId);
     if (!item) return;
+    const todayKey = S.formatDateKey(Date.now());
+    const bridgeInfo = computeShelfItemBridgeInfo(item, shelfStore, todayKey);
+    const locName = bridgeInfo ? bridgeInfo.locName : '';
     const prevStatus = item.status || 'active';
     item.status = endingStatus || 'consumed';
     item.finishedAt = Date.now();
@@ -894,19 +936,28 @@
     renderTaskList();
 
     const msg = endingStatus === 'discarded'
-      ? `✕ 已将「${item.name}」标记为已丢弃并同步至赏味志`
-      : `✓ 已将「${item.name}」标记为已用完并同步至赏味志`;
-    showToast(msg, '撤销', () => {
-      const curStore = Sync.loadShelfLifeCache();
-      const target = (curStore.items || []).find((x) => x && x.id === itemId);
-      if (target) {
-        target.status = prevStatus;
-        target.updatedAt = Date.now();
-        Sync.updateShelfLifeItemInCloud(cfg, curStore);
-        renderCalendar();
-        renderTaskList();
+      ? `✕「${item.name}」已丢弃`
+      : `✓「${item.name}」已用完`;
+    showToast(
+      msg,
+      '+ 加入待办采购清单',
+      () => addShelfItemToShoppingList(item.name, locName),
+      {
+        primary: true,
+        secondLabel: '撤销',
+        onSecond: () => {
+          const curStore = Sync.loadShelfLifeCache();
+          const target = (curStore.items || []).find((x) => x && x.id === itemId);
+          if (target) {
+            target.status = prevStatus;
+            target.updatedAt = Date.now();
+            Sync.updateShelfLifeItemInCloud(cfg, curStore);
+            renderCalendar();
+            renderTaskList();
+          }
+        }
       }
-    });
+    );
   }
 
   // 日历圆点仅标记两类：1. 有日程提醒(ddl，含赏味志到期物品)  2. 已完成(finish，含从清单打勾完成的事项)

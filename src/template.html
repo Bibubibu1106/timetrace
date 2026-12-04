@@ -255,12 +255,15 @@
           </div>
 
           <div style="border-top:1px solid var(--divider);margin-top:14px;padding-top:12px">
-            <label class="field-label">跨设备极速配对码（任一设备生成配对码，其他设备直接粘贴即可互通）</label>
-            <input id="pairCodeInput" type="text" class="text-field" placeholder="TT1- 开头的云同步配对码" />
+            <label class="field-label">跨设备 & 跨 App 极速配对码（与「赏味志」通用）</label>
+            <input id="pairCodeInput" type="text" class="text-field" placeholder="粘贴 TT1- 或赏味志 SL1- 开头的云同步配对码" />
             <div class="btn-row">
               <button id="copyPairBtn" type="button" class="btn-soft">生成并复制本机配对码</button>
               <button id="applyPairBtn" type="button" class="btn-soft">粘贴配对码一键绑定</button>
             </div>
+            <p class="panel-desc" style="margin:6px 0 0;font-size:11.5px;line-height:1.45;">
+              支持与「赏味志」直接互粘配对码共用同一云端库：两款 App 各自独立读写专属文件（待办与保鲜库绝不混杂覆盖），并支持临期提醒与「用完一键进采购清单」联动。
+            </p>
           </div>
         </div>
 
