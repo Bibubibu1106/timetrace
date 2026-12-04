@@ -219,6 +219,19 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void updateTodayWidget(String title, String badge, String itemsText) {
+            try {
+                android.content.SharedPreferences prefs = getSharedPreferences("timetrace_widget_prefs", MODE_PRIVATE);
+                prefs.edit()
+                    .putString("title", title != null ? title : "📅 今日待办")
+                    .putString("badge", badge != null ? badge : "")
+                    .putString("items", itemsText != null ? itemsText : "")
+                    .apply();
+                TimeTraceWidgetProvider.updateAllWidgets(MainActivity.this);
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
         public void openExternalUrl(String url) {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));

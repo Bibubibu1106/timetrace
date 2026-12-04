@@ -112,31 +112,17 @@ window.TimeTraceSync = (function () {
     });
   }
 
-  async function syncShelfLifeFromGitee(token, primaryGistId, primaryGistObj) {
+  function syncShelfLifeFromGitee(token, primaryGistId, primaryGistObj) {
     try {
       if (!primaryGistId) return;
-      let remoteShelf = null;
-
-      // 两个 App 共用同一个 Gist：直接从当前 Gist 读取 shelflife_keeper_sync_v1.json
+      // 两个 App 共用同一个 Gist：直接从已下载的 primaryGistObj 内存读取，0 额外网络请求、毫秒级完成！
       if (primaryGistObj && primaryGistObj.files && primaryGistObj.files[SHELFLIFE_FILENAME] && primaryGistObj.files[SHELFLIFE_FILENAME].content) {
-        try {
-          remoteShelf = JSON.parse(primaryGistObj.files[SHELFLIFE_FILENAME].content);
-        } catch (e) {}
-      }
-
-      const localShelf = loadShelfLifeCache();
-      if (remoteShelf && Array.isArray(remoteShelf.items)) {
-        const mergedShelf = mergeShelfStores(localShelf, remoteShelf);
-        saveShelfLifeCache(mergedShelf);
-        // 若时光待办本地有更新（例如刚标记已用完/已丢弃），立即回写到同一个 Gist
-        await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(primaryGistId), {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json;charset=UTF-8' },
-          body: JSON.stringify({
-            access_token: token,
-            files: { [SHELFLIFE_FILENAME]: { content: JSON.stringify(mergedShelf) } }
-          })
-        });
+        const remoteShelf = JSON.parse(primaryGistObj.files[SHELFLIFE_FILENAME].content);
+        if (remoteShelf && Array.isArray(remoteShelf.items)) {
+          const localShelf = loadShelfLifeCache();
+          const mergedShelf = mergeShelfStores(localShelf, remoteShelf);
+          saveShelfLifeCache(mergedShelf);
+        }
       }
     } catch (e) {}
   }
@@ -204,16 +190,23 @@ window.TimeTraceSync = (function () {
     }
 
     const merged = mergeStores(localStore, remoteStore);
-    const patchRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(gistId), {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json;charset=UTF-8' },
-      body: JSON.stringify({
-        access_token: token,
-        files: { [GIST_FILENAME]: { content: JSON.stringify(merged) } }
-      })
+    const cmpA = JSON.stringify({ t: merged.tasks, c: merged.categories });
+    const cmpB = JSON.stringify({
+      t: mergeById(remoteStore.tasks, remoteStore.tasks),
+      c: mergeById(remoteStore.categories, remoteStore.categories)
     });
-    if (!patchRes.ok) throw new Error('回写云端失败 (' + patchRes.status + ')');
-    await syncShelfLifeFromGitee(token, gistId, gistObj);
+    if (cmpA !== cmpB || !(gistObj.files && gistObj.files[GIST_FILENAME])) {
+      const patchRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(gistId), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json;charset=UTF-8' },
+        body: JSON.stringify({
+          access_token: token,
+          files: { [GIST_FILENAME]: { content: JSON.stringify(merged) } }
+        })
+      });
+      if (!patchRes.ok) throw new Error('回写云端失败 (' + patchRes.status + ')');
+    }
+    syncShelfLifeFromGitee(token, gistId, gistObj);
     return merged;
   }
 

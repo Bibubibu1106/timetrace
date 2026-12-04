@@ -48,6 +48,7 @@ javac -source 11 -target 11 -encoding UTF-8 \
   -cp "$ANDROID_JAR" \
   -d "$BUILD_DIR/classes" \
   "$PROJ_DIR/java/com/zhanshiqing/timetrace/MainActivity.java" \
+  "$PROJ_DIR/java/com/zhanshiqing/timetrace/TimeTraceWidgetProvider.java" \
   "$BUILD_DIR/gen/com/zhanshiqing/timetrace/R.java"
 
 CLASS_FILES=$(find "$BUILD_DIR/classes" -name "*.class")
