@@ -1559,9 +1559,11 @@ body.kb-open .bottom-dock {
               <button id="copyPairBtn" type="button" class="btn-soft">生成并复制本机配对码</button>
               <button id="applyPairBtn" type="button" class="btn-soft">粘贴配对码一键绑定</button>
             </div>
-            <p class="panel-desc" style="margin:6px 0 0;font-size:11.5px;line-height:1.45;">
-              支持与「赏味志」直接互粘配对码共用同一云端库：两款 App 各自独立读写专属文件（待办与保鲜库绝不混杂覆盖），并支持临期提醒与「用完一键进采购清单」联动。
-            </p>
+          </div>
+
+          <div style="border-top:1px solid var(--divider);margin-top:12px;padding-top:11px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;">
+            <span id="todoStorageFootprintLabel" style="font-size:11.5px;color:var(--text-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">存储：计算中...</span>
+            <button id="clearExpiredTasksBtn" type="button" class="link-mini-btn" style="color:var(--danger);flex-shrink:0;">清理已失效</button>
           </div>
         </div>
 
@@ -3769,6 +3771,16 @@ window.TimeTraceSync = (function () {
     if ($('createVaultBtn')) {
       $('createVaultBtn').textContent = cfg.gistId ? '已创建同步库（无需再点）' : '首台设备：一键创建同步库';
     }
+    const footEl = $('todoStorageFootprintLabel');
+    if (footEl) {
+      const openCnt = tasks.filter((t) => !t.completedAt && !t.expiredAt).length;
+      const doneCnt = doneTasks.length;
+      const expCnt = tasks.filter((t) => !t.completedAt && !!t.expiredAt).length;
+      const bytes = JSON.stringify(store || {}).length;
+      const kb = Math.max(1, Math.round(bytes / 1024));
+      const mbText = kb >= 1024 ? (kb / 1024).toFixed(2) + ' MB' : kb + ' KB';
+      footEl.textContent = `存储：${mbText}（待办 ${openCnt} · 已完 ${doneCnt}${expCnt ? ' · 失效 ' + expCnt : ''}）`;
+    }
 
     const linksEl = $('quickLinksList');
     if (linksEl) {
@@ -5084,6 +5096,25 @@ window.TimeTraceSync = (function () {
         if ($('customLinkUrlInput')) $('customLinkUrlInput').value = '';
         renderSettings();
         showToast('已保存常用网址「' + name + '」');
+      });
+    }
+
+    if ($('clearExpiredTasksBtn')) {
+      $('clearExpiredTasksBtn').addEventListener('click', () => {
+        const expList = activeTasks().filter((t) => !t.completedAt && !!t.expiredAt);
+        if (!expList.length) {
+          showToast('当前没有已失效的事项记录');
+          return;
+        }
+        const ts = Date.now();
+        expList.forEach((t) => {
+          t.deletedAt = ts;
+          t.updatedAt = ts;
+        });
+        S.saveStore(store);
+        renderAll();
+        showToast(`✓ 已清理 ${expList.length} 条已失效事项并释放空间`);
+        scheduleAutoSync();
       });
     }
 

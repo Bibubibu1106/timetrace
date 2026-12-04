@@ -1213,6 +1213,16 @@
     if ($('createVaultBtn')) {
       $('createVaultBtn').textContent = cfg.gistId ? '已创建同步库（无需再点）' : '首台设备：一键创建同步库';
     }
+    const footEl = $('todoStorageFootprintLabel');
+    if (footEl) {
+      const openCnt = tasks.filter((t) => !t.completedAt && !t.expiredAt).length;
+      const doneCnt = doneTasks.length;
+      const expCnt = tasks.filter((t) => !t.completedAt && !!t.expiredAt).length;
+      const bytes = JSON.stringify(store || {}).length;
+      const kb = Math.max(1, Math.round(bytes / 1024));
+      const mbText = kb >= 1024 ? (kb / 1024).toFixed(2) + ' MB' : kb + ' KB';
+      footEl.textContent = `存储：${mbText}（待办 ${openCnt} · 已完 ${doneCnt}${expCnt ? ' · 失效 ' + expCnt : ''}）`;
+    }
 
     const linksEl = $('quickLinksList');
     if (linksEl) {
@@ -2528,6 +2538,25 @@
         if ($('customLinkUrlInput')) $('customLinkUrlInput').value = '';
         renderSettings();
         showToast('已保存常用网址「' + name + '」');
+      });
+    }
+
+    if ($('clearExpiredTasksBtn')) {
+      $('clearExpiredTasksBtn').addEventListener('click', () => {
+        const expList = activeTasks().filter((t) => !t.completedAt && !!t.expiredAt);
+        if (!expList.length) {
+          showToast('当前没有已失效的事项记录');
+          return;
+        }
+        const ts = Date.now();
+        expList.forEach((t) => {
+          t.deletedAt = ts;
+          t.updatedAt = ts;
+        });
+        S.saveStore(store);
+        renderAll();
+        showToast(`✓ 已清理 ${expList.length} 条已失效事项并释放空间`);
+        scheduleAutoSync();
       });
     }
 

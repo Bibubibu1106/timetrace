@@ -273,9 +273,11 @@
               <button id="copyPairBtn" type="button" class="btn-soft">生成并复制本机配对码</button>
               <button id="applyPairBtn" type="button" class="btn-soft">粘贴配对码一键绑定</button>
             </div>
-            <p class="panel-desc" style="margin:6px 0 0;font-size:11.5px;line-height:1.45;">
-              支持与「赏味志」直接互粘配对码共用同一云端库：两款 App 各自独立读写专属文件（待办与保鲜库绝不混杂覆盖），并支持临期提醒与「用完一键进采购清单」联动。
-            </p>
+          </div>
+
+          <div style="border-top:1px solid var(--divider);margin-top:12px;padding-top:11px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap;">
+            <span id="todoStorageFootprintLabel" style="font-size:11.5px;color:var(--text-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">存储：计算中...</span>
+            <button id="clearExpiredTasksBtn" type="button" class="link-mini-btn" style="color:var(--danger);flex-shrink:0;">清理已失效</button>
           </div>
         </div>
 
