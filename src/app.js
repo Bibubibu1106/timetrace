@@ -264,21 +264,12 @@
       lClr.classList.toggle('hidden', !newListDdl);
       if (lClrRow) lClrRow.classList.toggle('hidden', !newListDdl);
     }
-    if ($('listHintTitle') && $('listHintDesc')) {
-      if (newListDdl) {
-        $('listHintTitle').textContent = `🔥 带 DDL 清单事项（截止日 ${newListDdl}）`;
-        $('listHintDesc').textContent = '将在【📋 清单】最上方置顶显示「剩 X 天」倒计时方便每天盯进度；同时自动在【📅 日程】的截止日那天打点挂号，实际哪天打勾完成就记入哪天日程！';
-      } else {
-        $('listHintTitle').textContent = '📌 无截止日长期清单 · 不打扰日历';
-        $('listHintDesc').textContent = '平时常驻在【📋 清单】里不会跨天消失；若上方选填了截止日 DDL（如提交 xx 论文），则会在【清单】置顶倒计时并在日历截止日同步打点。';
-      }
-    }
     const cBtn = $('newClockTriggerBtn');
     const cTxt = $('newClockTriggerText');
     const cClr = $('clearNewTimeBtn');
     if (cBtn && cTxt && cClr) {
       cBtn.classList.toggle('is-empty', !newDueTime);
-      cTxt.textContent = newDueTime ? ('提醒时间 ' + newDueTime) : '全天 · 时间随机（点击选时）';
+      cTxt.textContent = newDueTime ? ('提醒时间 ' + newDueTime) : '全天（点击选时）';
       cClr.classList.toggle('hidden', !newDueTime);
     }
   }
@@ -370,17 +361,10 @@
     if ($('scheduleConfigBox')) $('scheduleConfigBox').classList.toggle('hidden', isListAdd);
     if ($('listConfigBox')) $('listConfigBox').classList.toggle('hidden', !isListAdd);
     if ($('newTaskInput')) {
-      $('newTaskInput').placeholder = isListAdd
-        ? '例如：修改App某处、提交论文...'
-        : '例如：给小猫驱虫、周会...';
+      $('newTaskInput').placeholder = '输入事项名称...';
     }
     if ($('submitAddBtn')) {
-      $('submitAddBtn').textContent = isListAdd ? '确认加入清单' : '确认添加日程';
-    }
-    if ($('addModeHeaderHint')) {
-      $('addModeHeaderHint').textContent = isListAdd
-        ? '常驻清单 · 可选设DDL置顶'
-        : '指定日期或周期 · 默认全天';
+      $('submitAddBtn').textContent = isListAdd ? '加入清单' : '添加日程';
     }
 
     const freqSel = $('repeatFreqSelect');
@@ -636,12 +620,8 @@
       if (isListView) {
         const allListTasks = activeTasks().filter((t) => isListTask(t));
         const openListCnt = allListTasks.filter((t) => !t.completedAt && !t.expiredAt).length;
-        const ddlListCnt = allListTasks.filter((t) => !t.completedAt && !t.expiredAt && !!t.dueDate).length;
         const doneListCnt = allListTasks.filter((t) => !!t.completedAt).length;
-        $('selectedDateText').textContent = `📋 待办清单 · 待办 ${openListCnt} 项${ddlListCnt ? ` (含 ${ddlListCnt} 项DDL置顶)` : ''} · 已完 ${doneListCnt} 项`;
-        if ($('selectedDateSub')) {
-          $('selectedDateSub').textContent = '点右侧 ☆ 可星标置顶 · 有DDL自动置顶倒计时 · 完成后自动记入当日【日程】';
-        }
+        $('selectedDateText').textContent = `📋 待办清单 · 待办 ${openListCnt} · 已完 ${doneListCnt}`;
         $('exitDateFilterBtn').textContent = '+ 记入清单';
       } else if (timelineDate) {
         const isToday = timelineDate === todayKey;
@@ -650,18 +630,10 @@
         const overdueCnt = isToday
           ? list.filter((t) => !t.completedAt && !t.expiredAt && t.dueDate && t.dueDate < todayKey).length
           : 0;
-        $('selectedDateText').textContent = `${isToday ? '📅 今日日程' : '📅 已选日程'} ${shortD} · 共 ${list.length} 项${overdueCnt ? ` (⚠️含 ${overdueCnt} 项超期未完)` : ''}`;
-        if ($('selectedDateSub')) {
-          $('selectedDateSub').textContent = isToday
-            ? '自动汇总超期未完提醒 · 含当日提醒与今日完成的清单事项'
-            : '含当日提醒待办（全天/定时）与当天完成的清单事项';
-        }
+        $('selectedDateText').textContent = `${isToday ? '📅 今日日程' : '📅 已选日程'} ${shortD} · 共 ${list.length} 项${overdueCnt ? ` (含 ${overdueCnt} 超期)` : ''}`;
         $('exitDateFilterBtn').textContent = '全部日程';
       } else {
-        $('selectedDateText').textContent = `📅 全部日程与完成记录 · 共 ${list.length} 项`;
-        if ($('selectedDateSub')) {
-          $('selectedDateSub').textContent = '按提醒日期排列所有日程及历史完成足迹';
-        }
+        $('selectedDateText').textContent = `📅 全部日程 · 共 ${list.length} 项`;
         $('exitDateFilterBtn').textContent = '回到今天';
       }
     }
@@ -695,13 +667,9 @@
     syncNativeTodayWidget(todayKey);
     renderShelfLifeBridge(isListView, timelineDate, todayKey);
     if (!list.length) {
-      const emptyTip = isListView
-        ? '当前【待办清单】暂无事项，点下方「+ 添加」记下不限日期的待办吧'
-        : (timelineDate
-          ? `${timelineDate} 当天暂无日程提醒或完成记录，点上方「全部日程」或下方「+ 添加」吧`
-          : '当前筛选下暂无日程事项，点击下方胶囊栏「+ 添加」新建提醒吧');
+      const emptyTip = isListView ? '暂无清单事项' : '暂无日程事项';
       box.innerHTML = `<div class="glass-card empty-box">
-        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="opacity:0.48">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" style="opacity:0.48">
           <circle cx="12" cy="12" r="9"/><path d="M9 12l2 2 4-4"/>
         </svg>
         <p>${esc(emptyTip)}</p>
@@ -1249,7 +1217,7 @@
     if ($('statWeekDone')) $('statWeekDone').textContent = weekDone;
     if ($('statMonthDone')) $('statMonthDone').textContent = monthDone;
     if ($('statDigestRate')) $('statDigestRate').textContent = digestRate + '%';
-    $('myStatsSub').textContent = `清单已达成 ${listDoneCnt}/${listTasksValid.length} 项（剩 ${listOpenCnt} 项待办） · 累计完成 ${doneTasks.length} 项`;
+    $('myStatsSub').textContent = `待办 ${listOpenCnt} 项 · 累计完成 ${doneTasks.length} 项`;
 
     const orderEl = $('dockOrderConfigList');
     if (orderEl) {
@@ -1283,8 +1251,8 @@
       try { $('pairCodeInput').value = Sync.encodePairCode(cfg); } catch (e) {}
     }
     $('lastSyncText').textContent = isBound
-      ? ('已永久绑定本机 · ' + (cfg.lastSyncAt ? ('上次同步：' + S.formatFullTime(cfg.lastSyncAt)) : '改动后自动静默同步'))
-      : '尚未绑定云同步（绑定一次即可永久自动同步）';
+      ? (cfg.lastSyncAt ? ('上次同步：' + S.formatFullTime(cfg.lastSyncAt)) : '已绑定云同步')
+      : '尚未绑定云同步';
     if ($('createVaultBtn')) {
       $('createVaultBtn').textContent = cfg.gistId ? '已创建同步库（无需再点）' : '首台设备：一键创建同步库';
     }

@@ -127,7 +127,6 @@
       <div id="selectedDateBanner" class="glass-card date-banner">
         <div class="date-banner-main">
           <span id="selectedDateText">今日日程</span>
-          <span id="selectedDateSub" class="date-banner-sub">含当日提醒与今日完成的清单事项</span>
         </div>
         <button id="exitDateFilterBtn" type="button" class="link-mini-btn">全部日程</button>
       </div>
@@ -178,14 +177,13 @@
         </div>
 
         <div class="glass-card setting-panel">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
-            <h2 class="panel-title" style="margin:0">导航栏与启动默认页</h2>
-            <button id="resetDockOrderBtn" type="button" class="link-mini-btn" style="height:26px;font-size:11.5px;padding:0 9px">恢复默认顺序</button>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+            <h2 class="panel-title" style="margin:0">导航与启动设置</h2>
+            <button id="resetDockOrderBtn" type="button" class="link-mini-btn" style="height:26px;font-size:11.5px;padding:0 9px">恢复默认</button>
           </div>
-          <p class="panel-desc" style="margin-bottom:11px">设置每次打开 App 的默认界面，并可按住下方按钮直接左右拖动调整胶囊栏顺序</p>
 
-          <div class="field-group" style="margin-bottom:13px">
-            <label class="field-label">1. 打开 App 默认进入界面</label>
+          <div class="field-group" style="margin-bottom:12px">
+            <label class="field-label">默认启动页</label>
             <div id="startPageChips" class="start-page-chips">
               <button type="button" class="chip active" data-start-page="todo">日程提醒</button>
               <button type="button" class="chip" data-start-page="list">待办清单</button>
@@ -194,14 +192,13 @@
           </div>
 
           <div class="field-group" style="margin-bottom:0">
-            <label class="field-label">2. 底部胶囊栏顺序（按住任意按钮左右拖动即可换位）</label>
+            <label class="field-label">底部导航顺序（按住左右拖动）</label>
             <div id="dockOrderConfigList" class="dock-drag-track" aria-label="拖动调整胶囊栏顺序"></div>
           </div>
         </div>
 
         <div class="glass-card setting-panel">
-          <h2 class="panel-title">分类标签管理</h2>
-          <p class="panel-desc">左右拖动下方颜色条自由选色（点已有标签可直接染成当前所选颜色）</p>
+          <h2 class="panel-title" style="margin-bottom:10px">分类标签管理</h2>
           <div id="manageCatsList" style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px"></div>
           <div class="color-slider-wrap">
             <span id="catColorPreviewDot" class="color-preview-dot" style="background:#3b82f6"></span>
@@ -215,10 +212,10 @@
 
         <div class="glass-card setting-panel sync-panel-card">
           <h2 class="panel-title">多端云同步</h2>
-          <p class="panel-desc" id="lastSyncText">尚未绑定云同步（绑定一次即可永久自动同步）</p>
+          <p class="panel-desc" id="lastSyncText">尚未绑定云同步</p>
 
           <div class="field-group">
-            <label class="field-label">同步引擎选择</label>
+            <label class="field-label">同步引擎</label>
             <select id="syncModeSelect" class="text-field">
               <option value="gitee">Gitee 私有云片段（免服务器推荐）</option>
               <option value="server">自建私有云服务器 / 局域网</option>
@@ -242,11 +239,11 @@
 
           <div id="serverBox" class="hidden">
             <div class="field-group">
-              <label class="field-label">私有服务器地址（如 http://192.168.1.8:8765 或云服务器域名）</label>
+              <label class="field-label">私有服务器地址</label>
               <input id="serverUrlInput" type="url" class="text-field" placeholder="http://你的IP或域名:8765" />
             </div>
             <div class="field-group">
-              <label class="field-label">同步访问密钥（可选，对应服务端 --token 参数）</label>
+              <label class="field-label">同步访问密钥（选填）</label>
               <input id="serverTokenInput" type="password" class="text-field" placeholder="未设置可留空" />
             </div>
             <div class="btn-row">
@@ -255,11 +252,11 @@
           </div>
 
           <div style="border-top:1px solid var(--divider);margin-top:14px;padding-top:12px">
-            <label class="field-label">跨设备 & 跨 App 极速配对码（与「赏味志」通用）</label>
-            <input id="pairCodeInput" type="text" class="text-field" placeholder="粘贴 TT1- 或赏味志 SL1- 开头的云同步配对码" />
+            <label class="field-label">配对码（跨设备 / 与赏味志通用）</label>
+            <input id="pairCodeInput" type="text" class="text-field" placeholder="粘贴 TT1- 或 SL1- 配对码" />
             <div class="btn-row">
-              <button id="copyPairBtn" type="button" class="btn-soft">生成并复制本机配对码</button>
-              <button id="applyPairBtn" type="button" class="btn-soft">粘贴配对码一键绑定</button>
+              <button id="copyPairBtn" type="button" class="btn-soft">复制本机配对码</button>
+              <button id="applyPairBtn" type="button" class="btn-soft">粘贴配对码绑定</button>
             </div>
           </div>
 
@@ -270,12 +267,11 @@
         </div>
 
         <div class="glass-card setting-panel">
-          <h2 class="panel-title">本地数据备份与导出</h2>
-          <p class="panel-desc">支持完整 JSON 合并备份、全字段 CSV 表格，以及专为「榴莲日记」定制的标准 Excel (.xlsx) 归档导出（表头：标题/内容/日期）</p>
+          <h2 class="panel-title" style="margin-bottom:10px">本地数据备份与导出</h2>
           <div class="btn-row">
             <button id="exportDurianXlsxBtn" type="button" class="btn-soft btn-primary">导出榴莲日记 Excel (.xlsx)</button>
             <button id="exportJsonBtn" type="button" class="btn-soft">导出 JSON 备份</button>
-            <button id="exportCsvBtn" type="button" class="btn-soft">导出全量 CSV 表格</button>
+            <button id="exportCsvBtn" type="button" class="btn-soft">导出 CSV 表格</button>
             <button id="importJsonBtn" type="button" class="btn-soft">导入 JSON 备份</button>
             <input id="importFileInput" type="file" accept=".json,application/json" class="hidden" />
           </div>
@@ -292,62 +288,56 @@
       </div>
     </section>
 
-    <!-- 视图 2：专门的添加新事项界面（由底部胶囊栏「+ 添加」直接进入） -->
+    <!-- 视图 2：添加新事项界面 -->
     <section id="view-add" class="hidden">
       <form id="composerForm" class="glass-card setting-panel" style="max-width:640px;margin:0 auto">
         <div class="modal-head" style="margin-bottom:12px">
           <h2 class="panel-title" style="font-size:16.5px;margin:0">添加新事项</h2>
-          <span id="addModeHeaderHint" class="modal-head-hint">指定日期或周期 · 默认全天</span>
         </div>
 
-        <!-- 清晰区分「日程提醒」与「待办清单」的顶部双模式切换卡 -->
         <div class="add-mode-switch" role="tablist" aria-label="选择添加类型">
           <button type="button" class="add-mode-btn active" data-add-mode="schedule">
             <div class="add-mode-title">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="4" width="18" height="18" rx="3.5"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
               日程提醒
             </div>
-            <div class="add-mode-sub">指定某天或周期（如每6个月驱虫）</div>
+            <div class="add-mode-sub">指定日期或周期</div>
           </button>
           <button type="button" class="add-mode-btn" data-add-mode="list">
             <div class="add-mode-title">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="3" width="16" height="18" rx="3.5"/><line x1="8.5" y1="8.5" x2="15.5" y2="8.5"/><line x1="8.5" y1="12.5" x2="15.5" y2="12.5"/><line x1="8.5" y1="16.5" x2="13" y2="16.5"/></svg>
               待办清单
             </div>
-            <div class="add-mode-sub">日常推进 · 支持设DDL置顶倒计时</div>
+            <div class="add-mode-sub">常驻清单 · 可设DDL</div>
           </button>
         </div>
 
         <div class="field-group">
           <label class="field-label">事项名称</label>
-          <input id="newTaskInput" type="text" class="text-field" placeholder="例如：给小猫驱虫、周会..." autocomplete="off" />
+          <input id="newTaskInput" type="text" class="text-field" placeholder="输入事项名称..." autocomplete="off" />
         </div>
         <div class="field-group">
-          <label class="field-label">创建备注</label>
-          <textarea id="newTaskNoteInput" class="text-field" placeholder="补充初始想法、备注或链接..."></textarea>
+          <label class="field-label">备注</label>
+          <textarea id="newTaskNoteInput" class="text-field" placeholder="选填..."></textarea>
         </div>
         <div class="field-group">
-          <label class="field-label">所属分类</label>
+          <label class="field-label">分类</label>
           <div id="composerCats" class="cat-pick-list" style="padding:2px 0"></div>
         </div>
 
-        <!-- 模式 B：📋 待办清单专属设置（默认无DDL长期有效，可选填截止日DDL置顶倒计时+日历打点） -->
+        <!-- 模式 B：📋 待办清单专属设置 -->
         <div id="listConfigBox" class="modal-form-rows hidden">
           <div class="modal-form-row">
             <label class="modal-row-lbl" for="newListDdlInput">截止DDL</label>
             <div class="modal-row-ctrl">
               <div id="newListDdlWrap" class="picker-wrap is-empty">
                 <input id="newListDdlInput" type="date" class="text-field" />
-                <span class="picker-placeholder">不设 DDL（点击可设截止日）</span>
+                <span class="picker-placeholder">不设截止日（选填）</span>
               </div>
             </div>
           </div>
           <div id="clearNewListDdlRow" class="modal-sub-actions hidden">
-            <button id="clearNewListDdlBtn" type="button" class="sub-act-pill">清除截止DDL（恢复无DDL）</button>
-          </div>
-          <div id="listModeHintBox" class="list-mode-hint-box">
-            <div id="listHintTitle" class="list-hint-title">📌 收入【📋 待办清单】· 不绑日期、不打扰日历</div>
-            <div id="listHintDesc" class="list-hint-desc">默认不设 DDL（如改 App 某处、看电影），跨天常驻不消失；若上方选填了截止日 DDL（如提交 xx 论文），则会在【清单】置顶显示「剩 X 天」倒计时，并在【日程】截止日当天同步打点提醒！</div>
+            <button id="clearNewListDdlBtn" type="button" class="sub-act-pill">清除截止日</button>
           </div>
         </div>
 
@@ -446,14 +436,14 @@
             </div>
           </div>
 
-          <!-- 2. 提醒日期（单次日程必选，独占整行宽度避免日期文字被挤压，快捷按钮排在下方） -->
+          <!-- 2. 提醒日期 -->
           <div id="singleDdlRow" class="modal-form-group-col">
             <div class="modal-form-row">
               <label class="modal-row-lbl" for="newDueInput">提醒日期</label>
               <div class="modal-row-ctrl">
                 <div id="newDueWrap" class="picker-wrap">
                   <input id="newDueInput" type="date" class="text-field" />
-                  <span class="picker-placeholder">点击选择提醒日期</span>
+                  <span class="picker-placeholder">选择提醒日期</span>
                 </div>
               </div>
             </div>
@@ -464,28 +454,28 @@
             </div>
           </div>
 
-          <!-- 3. 具体时间：默认「全天 · 时间随机」，点一下直接唤起钟表圆盘选时间 -->
+          <!-- 3. 具体时间 -->
           <div class="modal-form-row">
             <label class="modal-row-lbl" for="newClockTriggerBtn">具体时间</label>
             <div class="modal-row-ctrl">
               <button id="newClockTriggerBtn" type="button" class="text-field clock-trigger-btn is-empty">
-                <span id="newClockTriggerText">全天 · 时间随机（点击选时）</span>
+                <span id="newClockTriggerText">全天（点击选时）</span>
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
               </button>
-              <button id="clearNewTimeBtn" type="button" class="row-mini-btn hidden">全天随机</button>
+              <button id="clearNewTimeBtn" type="button" class="row-mini-btn hidden">全天</button>
             </div>
           </div>
         </div>
         <div class="btn-row" style="justify-content:flex-end;margin-top:18px">
           <button id="cancelAddModalBtn" type="button" class="btn-soft">返回</button>
-          <button id="submitAddBtn" type="submit" class="btn-soft btn-primary">确认添加日程</button>
+          <button id="submitAddBtn" type="submit" class="btn-soft btn-primary">确认添加</button>
         </div>
       </form>
     </section>
     </div>
   </div>
 
-  <!-- 底部紧凑悬浮栏（支持在「我的」中自定义顺序；四项统一具备「未选中线性 vs 已选中实心」双态图标） -->
+  <!-- 底部紧凑悬浮栏 -->
   <nav id="bottomDock" class="bottom-dock" aria-label="主导航">
     <button type="button" class="dock-tab active" data-tab="todo">日程</button>
     <button type="button" class="dock-tab" data-tab="list">清单</button>
@@ -493,11 +483,11 @@
     <button type="button" class="dock-tab" data-tab="settings">我的</button>
   </nav>
 
-  <!-- 事项详情与时间微调弹窗 -->
+  <!-- 事项详情弹窗 -->
   <div id="taskModal" class="modal-mask">
     <div class="modal-card">
       <div class="modal-head">
-        <h3 class="modal-title">事项详情与时间记录</h3>
+        <h3 class="modal-title">事项详情</h3>
         <button id="closeModalBtn" type="button" class="close-fixed-btn" aria-label="关闭">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
@@ -509,11 +499,11 @@
       </div>
       <div class="field-group">
         <label class="field-label">创建备注</label>
-        <textarea id="editNote" class="text-field" placeholder="补充初始备注、链接或想法..."></textarea>
+        <textarea id="editNote" class="text-field" placeholder="选填..."></textarea>
       </div>
       <div class="field-group">
         <label class="field-label">完成备注</label>
-        <textarea id="editCompleteNote" class="text-field" placeholder="完成后的复盘、观后感或总结心得..."></textarea>
+        <textarea id="editCompleteNote" class="text-field" placeholder="选填..."></textarea>
       </div>
       <div class="modal-form-rows">
         <div class="modal-form-row">
@@ -526,9 +516,9 @@
           <label class="modal-row-lbl" for="editStatusSelect">事项状态</label>
           <div class="modal-row-ctrl">
             <select id="editStatusSelect" class="text-field">
-              <option value="open">待办进行中</option>
-              <option value="done">已完成（画横线）</option>
-              <option value="expired">已失效（变灰）</option>
+              <option value="open">待办</option>
+              <option value="done">已完成</option>
+              <option value="expired">已失效</option>
             </select>
           </div>
         </div>
@@ -536,8 +526,8 @@
           <label class="modal-row-lbl" for="editTaskKindSelect">事项归属</label>
           <div class="modal-row-ctrl">
             <select id="editTaskKindSelect" class="text-field">
-              <option value="schedule">📅 日程提醒（指定日期）</option>
-              <option value="list">📋 待办清单（常驻清单）</option>
+              <option value="schedule">📅 日程提醒</option>
+              <option value="list">📋 待办清单</option>
             </select>
           </div>
         </div>
@@ -547,7 +537,7 @@
             <div class="modal-row-ctrl">
               <div id="dueFieldWrap" class="picker-wrap">
                 <input id="editDueDate" type="date" class="text-field" />
-                <span id="editDuePlaceholder" class="picker-placeholder">不设 DDL（点击可设日期）</span>
+                <span id="editDuePlaceholder" class="picker-placeholder">不设日期</span>
               </div>
             </div>
           </div>
@@ -559,7 +549,7 @@
           <label class="modal-row-lbl" for="editClockTriggerBtn">具体时间</label>
           <div class="modal-row-ctrl">
             <button id="editClockTriggerBtn" type="button" class="text-field clock-trigger-btn is-empty">
-              <span id="editClockTriggerText">全天 · 时间随机（点击选时）</span>
+              <span id="editClockTriggerText">全天（点击选时）</span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
             </button>
             <button id="clearEditTimeBtn" type="button" class="row-mini-btn hidden">全天</button>
@@ -576,7 +566,7 @@
           <div class="modal-row-ctrl">
             <div id="doneFieldWrap" class="picker-wrap">
               <input id="editCompletedAt" type="datetime-local" class="text-field" />
-              <span class="picker-placeholder">未完成（点击可补录时间）</span>
+              <span class="picker-placeholder">未完成</span>
             </div>
           </div>
         </div>
