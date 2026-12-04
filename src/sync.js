@@ -76,6 +76,19 @@ window.TimeTraceSync = (function () {
     const lCfgTime = Number(l.storageConfigUpdatedAt) || 0;
     const rCfgTime = Number(r.storageConfigUpdatedAt) || 0;
     const newerCfg = lCfgTime >= rCfgTime ? l : r;
+    const deletedItemIds = {};
+    if (r.deletedItemIds && typeof r.deletedItemIds === 'object') {
+      Object.keys(r.deletedItemIds).forEach((k) => { deletedItemIds[k] = Number(r.deletedItemIds[k]) || 1; });
+    }
+    if (l.deletedItemIds && typeof l.deletedItemIds === 'object') {
+      Object.keys(l.deletedItemIds).forEach((k) => {
+        const tl = Number(l.deletedItemIds[k]) || 1;
+        if (!deletedItemIds[k] || tl > deletedItemIds[k]) deletedItemIds[k] = tl;
+      });
+    }
+    const mergedItems = mergeById(l.items, r.items).filter(
+      (it) => it && it.id && !(deletedItemIds[it.id] && deletedItemIds[it.id] >= (Number(it.updatedAt) || 0))
+    );
     return Object.assign({}, r, l, {
       schemaVersion: 4,
       updatedAt: Date.now(),
@@ -84,8 +97,9 @@ window.TimeTraceSync = (function () {
       deletedPresetIds: Array.isArray(newerCfg.deletedPresetIds) ? newerCfg.deletedPresetIds : (r.deletedPresetIds || []),
       presetCustomIcons: Object.assign({}, r.presetCustomIcons || {}, l.presetCustomIcons || {}),
       barcodeMemory: Object.assign({}, r.barcodeMemory || {}, l.barcodeMemory || {}),
+      deletedItemIds,
       customStorages: mergeById(l.customStorages, r.customStorages),
-      items: mergeById(l.items, r.items)
+      items: mergedItems
     });
   }
 
