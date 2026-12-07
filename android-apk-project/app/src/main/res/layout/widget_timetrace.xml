@@ -5,111 +5,432 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_bg"
     android:orientation="vertical"
-    android:padding="14dp">
+    android:paddingLeft="14dp"
+    android:paddingTop="13dp"
+    android:paddingRight="14dp"
+    android:paddingBottom="11dp">
 
+    <!-- 顶部标题栏：点击进入日程页面 -->
     <LinearLayout
+        android:id="@+id/widget_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingBottom="6dp">
 
         <TextView
             android:id="@+id/widget_title"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:ellipsize="end"
             android:singleLine="true"
-            android:text="📅 今日待办"
+            android:text="今日待办"
             android:textColor="#FFFFFF"
-            android:textSize="14sp"
+            android:textSize="16.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_badge"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:text="0/0"
+            android:textColor="#CBD5E1"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_more_hint"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:singleLine="true"
-            android:text="时光待办"
+            android:text="查看日程 ›"
             android:textColor="#FDE68A"
-            android:textSize="11.5sp"
+            android:textSize="12.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginTop="7dp"
-        android:layout_marginBottom="7dp"
-        android:background="#29FFFFFF" />
+        android:background="#26FFFFFF" />
 
     <TextView
         android:id="@+id/widget_empty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingTop="6dp"
+        android:paddingTop="14dp"
+        android:paddingBottom="8dp"
         android:text="✨ 今日待办事项已全部完成"
         android:textColor="#CBD5E1"
-        android:textSize="12.5sp"
+        android:textSize="14.5sp"
         android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/widget_item_1"
+    <!-- 事项行 1 -->
+    <LinearLayout
+        android:id="@+id/widget_row_1"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp"
-        android:singleLine="true"
-        android:textColor="#F8FAFC"
-        android:textSize="12.5sp"
-        android:visibility="gone" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/widget_check_1"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginRight="6dp">
+
+            <TextView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/widget_circle_ring"
+                android:gravity="center"
+                android:text="" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_content_1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title_1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_sub_1"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1.5dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#CBD5E1"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/widget_item_2"
+        android:id="@+id/widget_div_1"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp"
-        android:singleLine="true"
-        android:textColor="#F8FAFC"
-        android:textSize="12.5sp"
+        android:layout_height="1dp"
+        android:background="#1FFFFFFF"
         android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/widget_item_3"
+    <!-- 事项行 2 -->
+    <LinearLayout
+        android:id="@+id/widget_row_2"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp"
-        android:singleLine="true"
-        android:textColor="#F8FAFC"
-        android:textSize="12.5sp"
-        android:visibility="gone" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/widget_check_2"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginRight="6dp">
+
+            <TextView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/widget_circle_ring"
+                android:gravity="center"
+                android:text="" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_content_2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title_2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_sub_2"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1.5dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#CBD5E1"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
 
     <TextView
-        android:id="@+id/widget_item_4"
+        android:id="@+id/widget_div_2"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp"
-        android:singleLine="true"
-        android:textColor="#F8FAFC"
-        android:textSize="12.5sp"
+        android:layout_height="1dp"
+        android:background="#1FFFFFFF"
         android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/widget_item_5"
+    <!-- 事项行 3 -->
+    <LinearLayout
+        android:id="@+id/widget_row_3"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:paddingTop="2dp"
-        android:paddingBottom="2dp"
-        android:singleLine="true"
-        android:textColor="#CBD5E1"
-        android:textSize="12sp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/widget_check_3"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginRight="6dp">
+
+            <TextView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/widget_circle_ring"
+                android:gravity="center"
+                android:text="" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_content_3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title_3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_sub_3"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1.5dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#CBD5E1"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_div_3"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#1FFFFFFF"
         android:visibility="gone" />
+
+    <!-- 事项行 4 -->
+    <LinearLayout
+        android:id="@+id/widget_row_4"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/widget_check_4"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginRight="6dp">
+
+            <TextView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/widget_circle_ring"
+                android:gravity="center"
+                android:text="" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_content_4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title_4"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_sub_4"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1.5dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#CBD5E1"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_div_4"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#1FFFFFFF"
+        android:visibility="gone" />
+
+    <!-- 事项行 5 -->
+    <LinearLayout
+        android:id="@+id/widget_row_5"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/widget_check_5"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginRight="6dp">
+
+            <TextView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/widget_circle_ring"
+                android:gravity="center"
+                android:text="" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_content_5"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title_5"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_sub_5"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1.5dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#CBD5E1"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_div_5"
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#1FFFFFFF"
+        android:visibility="gone" />
+
+    <!-- 事项行 6 -->
+    <LinearLayout
+        android:id="@+id/widget_row_6"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="7dp"
+        android:paddingBottom="7dp"
+        android:visibility="gone">
+
+        <FrameLayout
+            android:id="@+id/widget_check_6"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginRight="6dp">
+
+            <TextView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:background="@drawable/widget_circle_ring"
+                android:gravity="center"
+                android:text="" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:id="@+id/widget_content_6"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/widget_title_6"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#FFFFFF"
+                android:textSize="15.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/widget_sub_6"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1.5dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="#CBD5E1"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
 </LinearLayout>

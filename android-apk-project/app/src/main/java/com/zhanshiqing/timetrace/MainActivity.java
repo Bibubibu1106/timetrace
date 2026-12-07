@@ -6,6 +6,7 @@ import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -22,6 +23,8 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
@@ -29,14 +32,44 @@ import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private static final int FILE_CHOOSER_REQ = 2001;
+    private static MainActivity activeInstance = null;
+
     private WebView webView;
+    private boolean pageLoaded = false;
+    private String pendingLaunchTab = "";
     private ValueCallback<Uri[]> filePathCallback;
     private int insetTopDp = 0;
     private int insetBotDp = 0;
 
+    public static boolean notifyWidgetTaskCompleted(final String taskId, final long completedAt) {
+        final MainActivity inst = activeInstance;
+        if (inst == null || inst.webView == null || !inst.pageLoaded) {
+            return false;
+        }
+        inst.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    SharedPreferences prefs = inst.getSharedPreferences("timetrace_widget_prefs", MODE_PRIVATE);
+                    String pendingRaw = prefs.getString("pending_completed_json", "{}");
+                    JSONObject obj = new JSONObject(pendingRaw);
+                    obj.remove(taskId);
+                    prefs.edit().putString("pending_completed_json", obj.toString()).apply();
+
+                    String js = "window.TimeTraceApp && window.TimeTraceApp.completeTaskFromWidget && window.TimeTraceApp.completeTaskFromWidget("
+                        + JSONObject.quote(taskId) + ", " + completedAt + ");";
+                    inst.webView.evaluateJavascript(js, null);
+                } catch (Exception ignored) {}
+            }
+        });
+        return true;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        activeInstance = this;
+        inspectLaunchIntent(getIntent(), false);
         setupEdgeToEdge(false);
 
         webView = new WebView(this);
@@ -67,13 +100,16 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
         s.setTextZoom(100);
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
+                pageLoaded = true;
                 injectSafeInsets();
+                flushWidgetEventsToWeb();
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
@@ -98,6 +134,67 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
         webView.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        inspectLaunchIntent(intent, true);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        activeInstance = this;
+        if (pageLoaded) {
+            flushWidgetEventsToWeb();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
+        super.onDestroy();
+    }
+
+    private void inspectLaunchIntent(Intent intent, boolean isNewIntent) {
+        if (intent == null) return;
+        boolean fromWidget = TimeTraceWidgetProvider.ACTION_OPEN_FROM_WIDGET.equals(intent.getAction())
+            || intent.getBooleanExtra("from_widget", false);
+        if (fromWidget) {
+            String tab = intent.getStringExtra("target_tab");
+            pendingLaunchTab = (tab != null && !tab.isEmpty()) ? tab : "todo";
+            intent.removeExtra("from_widget");
+            if (isNewIntent && pageLoaded && webView != null) {
+                final String target = pendingLaunchTab;
+                pendingLaunchTab = "";
+                webView.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        webView.evaluateJavascript(
+                            "window.TimeTraceApp && window.TimeTraceApp.openFromWidget && window.TimeTraceApp.openFromWidget(" + JSONObject.quote(target) + ");",
+                            null
+                        );
+                    }
+                });
+            }
+        }
+    }
+
+    private void flushWidgetEventsToWeb() {
+        if (webView == null || !pageLoaded) return;
+        webView.post(new Runnable() {
+            @Override
+            public void run() {
+                webView.evaluateJavascript(
+                    "window.TimeTraceApp && window.TimeTraceApp.syncPendingFromAndroidWidget && window.TimeTraceApp.syncPendingFromAndroidWidget();",
+                    null
+                );
+            }
+        });
     }
 
     private int getFallbackStatusBarDp() {
@@ -219,11 +316,56 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String consumeLaunchTab() {
+            String tab = pendingLaunchTab != null ? pendingLaunchTab : "";
+            pendingLaunchTab = "";
+            return tab;
+        }
+
+        @JavascriptInterface
+        public String consumeWidgetCompletions() {
+            try {
+                SharedPreferences prefs = getSharedPreferences("timetrace_widget_prefs", MODE_PRIVATE);
+                String raw = prefs.getString("pending_completed_json", "{}");
+                if (raw != null && !"{}".equals(raw)) {
+                    prefs.edit().putString("pending_completed_json", "{}").apply();
+                    return raw;
+                }
+            } catch (Exception ignored) {}
+            return "{}";
+        }
+
+        @JavascriptInterface
+        public void updateTodayWidgetV2(
+            String title,
+            String badge,
+            String itemsJson,
+            int doneCount,
+            int totalCount,
+            String giteeToken,
+            String gistId
+        ) {
+            try {
+                SharedPreferences prefs = getSharedPreferences("timetrace_widget_prefs", MODE_PRIVATE);
+                prefs.edit()
+                    .putString("title", title != null ? title : "今日待办")
+                    .putString("badge", badge != null ? badge : "")
+                    .putString("items_json", itemsJson != null ? itemsJson : "[]")
+                    .putInt("done_count", doneCount)
+                    .putInt("total_count", totalCount)
+                    .putString("gitee_token", giteeToken != null ? giteeToken : "")
+                    .putString("gist_id", gistId != null ? gistId : "")
+                    .apply();
+                TimeTraceWidgetProvider.updateAllWidgets(MainActivity.this);
+            } catch (Exception ignored) {}
+        }
+
+        @JavascriptInterface
         public void updateTodayWidget(String title, String badge, String itemsText) {
             try {
-                android.content.SharedPreferences prefs = getSharedPreferences("timetrace_widget_prefs", MODE_PRIVATE);
+                SharedPreferences prefs = getSharedPreferences("timetrace_widget_prefs", MODE_PRIVATE);
                 prefs.edit()
-                    .putString("title", title != null ? title : "📅 今日待办")
+                    .putString("title", title != null ? title : "今日待办")
                     .putString("badge", badge != null ? badge : "")
                     .putString("items", itemsText != null ? itemsText : "")
                     .apply();

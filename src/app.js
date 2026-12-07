@@ -683,7 +683,7 @@
       const expired = !done && !!t.expiredAt;
       const isOverdue = !done && !expired && !!t.dueDate && t.dueDate < todayKey;
       const cat = getCat(t.categoryId);
-      const dur = done ? S.formatDuration(t.createdAt, t.completedAt) : '';
+      const dur = done ? S.formatTaskDuration(t) : '';
       const waitDays = (!done && !expired && t.createdAt) ? Math.floor((nowMs - t.createdAt) / 86400000) : 0;
       const ddlBadge = formatDdlBadge(t, todayKey);
       const stateCls = done ? 'done' : (expired ? 'expired' : '');
@@ -729,6 +729,7 @@
               ${expired ? `<span class="meta-badge badge-expired">已失效 ${esc(S.formatShortTime(t.expiredAt))}</span>` : ''}
               ${done ? `<span class="meta-badge badge-completed">完成 ${esc(S.formatShortTime(t.completedAt))}</span>` : ''}
               ${dur ? `<span class="meta-badge badge-duration">时隔 ${esc(dur)}</span>` : ''}
+              ${(done && t.archivedAt) ? `<span class="meta-badge badge-archived">📦 已归档</span>` : ''}
             </div>
           </div>
         </div>
@@ -740,16 +741,22 @@
 
   // 同步「今日待办事项」至安卓原生桌面小组件 (TimeTraceWidgetProvider)
   function syncNativeTodayWidget(todayKey) {
-    if (!window.AndroidBridge || typeof window.AndroidBridge.updateTodayWidget !== 'function') return;
+    if (!window.AndroidBridge) return;
     try {
       const dKey = todayKey || S.formatDateKey(Date.now());
-      const shortDate = dKey.slice(5);
-      const todayOpen = activeTasks().filter((t) => {
+      const curYPrefix = dKey.slice(0, 5);
+      const allActive = activeTasks();
+      const todayOpen = allActive.filter((t) => {
         if (t.completedAt || t.expiredAt) return false;
         if (t.dueDate === dKey) return true;
         if (!isListTask(t) && t.dueDate && t.dueDate < dKey) return true;
         return false;
       });
+      const todayDoneCount = allActive.filter((t) => {
+        if (!t.completedAt) return false;
+        return S.formatDateKey(t.completedAt) === dKey || t.dueDate === dKey;
+      }).length;
+
       todayOpen.sort((a, b) => {
         const aOver = !!(a.dueDate && a.dueDate < dKey);
         const bOver = !!(b.dueDate && b.dueDate < dKey);
@@ -759,40 +766,74 @@
         return (b.createdAt || 0) - (a.createdAt || 0);
       });
 
-      const title = '📅 今日待办 · ' + shortDate;
-      const badge = todayOpen.length > 0 ? ('待办 ' + todayOpen.length + ' 项') : '今日已清';
-      const lines = todayOpen.slice(0, 5).map((t) => {
-        const isOver = t.dueDate && t.dueDate < dKey;
-        const suffix = isOver ? ' (超期)' : (t.dueTime ? (' ' + t.dueTime) : '');
-        return '○ ' + (t.title || '未命名事项') + suffix;
+      const totalCount = todayOpen.length + todayDoneCount;
+      const title = '今日待办';
+      const badge = todayOpen.length > 0
+        ? ('待办 ' + todayOpen.length + '/' + totalCount)
+        : (totalCount > 0 ? ('已完成 ' + todayDoneCount + '/' + totalCount) : '今日已清');
+
+      const items = todayOpen.slice(0, 6).map((t) => {
+        const isOver = !!(t.dueDate && t.dueDate < dKey);
+        const cat = getCat(t.categoryId);
+        const shortDue = t.dueDate
+          ? (t.dueDate.startsWith(curYPrefix) ? t.dueDate.slice(5) : t.dueDate)
+          : '';
+        let sub = cat.name;
+        if (t.repeatTag) {
+          sub += ' · 重复:' + t.repeatTag.replace(/\s*\(\d+\/\d+\)$/, '') + (shortDue ? (' ' + shortDue) : '') + (t.dueTime ? (' ' + t.dueTime) : '');
+        } else if (isListTask(t)) {
+          sub += ' · 清单' + (shortDue ? (' DDL:' + shortDue) : '');
+        } else {
+          sub += ' · 日程:' + (shortDue || '') + (t.dueTime ? (' ' + t.dueTime) : ' 全天');
+        }
+        if (isOver) sub += ' · 超期';
+        return {
+          id: t.id,
+          title: t.title || '未命名事项',
+          sub,
+          isOverdue: isOver
+        };
       });
-      if (todayOpen.length > 5) {
-        lines[4] = '… 另有 ' + (todayOpen.length - 4) + ' 项今日待办';
+
+      if (typeof window.AndroidBridge.updateTodayWidgetV2 === 'function') {
+        window.AndroidBridge.updateTodayWidgetV2(
+          title,
+          badge,
+          JSON.stringify(items),
+          todayDoneCount,
+          totalCount,
+          (cfg.giteeToken || '').trim(),
+          (cfg.gistId || '').trim()
+        );
+      } else if (typeof window.AndroidBridge.updateTodayWidget === 'function') {
+        const lines = items.map((it) => '○ ' + it.title + ' (' + it.sub + ')');
+        window.AndroidBridge.updateTodayWidget(title, badge, lines.join('\n'));
       }
-      window.AndroidBridge.updateTodayWidget(title, badge, lines.join('\n'));
     } catch (e) {}
   }
 
-  // 生成预填好本机 Gitee Token 与 Gist ID 的 iPhone Scriptable 桌面小组件脚本（仅展示今日待办事项）
+  // 生成预填好本机 Gitee Token 与 Gist ID 的 iPhone Scriptable 桌面小组件脚本（支持大字号+点击圆圈直接完成事项+点击进入日程页）
   function buildIosScriptableWidgetCode(token, gistId) {
     const safeToken = String(token || '').trim() || '请填入你的Gitee私人令牌';
     const safeGistId = String(gistId || '').trim() || '请填入你的云端同步库ID';
     return [
       '// Variables used by Scriptable.',
       '// icon-color: deep-purple; icon-glyph: calendar-check;',
-      '// 时光待办 (TimeTrace Todo) · iPhone 桌面小组件脚本（仅展示今日待办事项）',
+      '// 时光待办 (TimeTrace Todo) · iPhone 桌面小组件脚本（大字号 + 点击事项直接完成 + 点击打开日程页）',
       '// 使用方法：在 App Store 下载免费 App「Scriptable」-> 右上角 + 新建脚本 -> 粘贴本代码 -> 在 iPhone 桌面添加 Scriptable 小组件并选择本脚本即可。',
       '',
       'const GITEE_TOKEN = ' + JSON.stringify(safeToken) + ';',
       'const GIST_ID = ' + JSON.stringify(safeGistId) + ';',
-      'const APP_URL = "https://bibubibu1106.github.io/timetrace/";',
+      'const APP_URL = "https://bibubibu1106.github.io/timetrace/?from=widget";',
       '',
       'function pad2(n) { return n < 10 ? "0" + n : "" + n; }',
       'const now = new Date();',
       'const todayKey = now.getFullYear() + "-" + pad2(now.getMonth() + 1) + "-" + pad2(now.getDate());',
-      'const shortToday = pad2(now.getMonth() + 1) + "-" + pad2(now.getDate());',
+      'const curYPrefix = now.getFullYear() + "-";',
       '',
       'let todayOpen = [];',
+      'let todayDoneCnt = 0;',
+      'let catMap = { cat_work: "工作", cat_life: "生活", cat_shop: "购物", cat_idea: "灵感" };',
       'try {',
       '  const url = "https://gitee.com/api/v5/gists/" + encodeURIComponent(GIST_ID) + "?access_token=" + encodeURIComponent(GITEE_TOKEN) + "&_t=" + Date.now();',
       '  const req = new Request(url);',
@@ -801,60 +842,93 @@
       '  const content = gist && gist.files && gist.files["timetrace_todo_sync_v1.json"] && gist.files["timetrace_todo_sync_v1.json"].content;',
       '  if (content) {',
       '    const store = JSON.parse(content);',
+      '    if (Array.isArray(store.categories)) {',
+      '      store.categories.forEach(c => { if (c && c.id && !c.deletedAt) catMap[c.id] = c.name || "默认"; });',
+      '    }',
       '    const tasks = Array.isArray(store.tasks) ? store.tasks : [];',
-      '    todayOpen = tasks.filter(t => {',
-      '      if (!t || t.deletedAt || t.completedAt || t.expiredAt) return false;',
+      '    tasks.forEach(t => {',
+      '      if (!t || t.deletedAt || String(t.id || "").startsWith("t_welcome_")) return;',
+      '      if (t.completedAt) {',
+      '        const d = new Date(t.completedAt);',
+      '        const dk = d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());',
+      '        if (dk === todayKey || t.dueDate === todayKey) todayDoneCnt++;',
+      '        return;',
+      '      }',
+      '      if (t.expiredAt) return;',
       '      const isList = t.taskKind === "list" || (!t.taskKind && !t.dueDate);',
-      '      if (t.dueDate === todayKey) return true;',
-      '      if (!isList && t.dueDate && t.dueDate < todayKey) return true;',
-      '      return false;',
+      '      if (t.dueDate === todayKey || (!isList && t.dueDate && t.dueDate < todayKey)) {',
+      '        todayOpen.push(t);',
+      '      }',
       '    });',
       '    todayOpen.sort((a, b) => {',
       '      const aOver = !!(a.dueDate && a.dueDate < todayKey);',
       '      const bOver = !!(b.dueDate && b.dueDate < todayKey);',
       '      if (aOver !== bOver) return aOver ? -1 : 1;',
       '      if (!!a.starred !== !!b.starred) return a.starred ? -1 : 1;',
-      '      return (b.createdAt || 0) - (a.createdAt || 0);',
+      '      return (b.createdAt || 0) - (b.createdAt || 0);',
       '    });',
       '  }',
       '} catch (e) {}',
       '',
+      'const totalCnt = todayOpen.length + todayDoneCnt;',
       'const w = new ListWidget();',
       'w.url = APP_URL;',
       'const grad = new LinearGradient();',
       'grad.colors = [new Color("#261B4D"), new Color("#3B276B")];',
       'grad.locations = [0, 1];',
       'w.backgroundGradient = grad;',
-      'w.setPadding(14, 15, 14, 15);',
+      'w.setPadding(13, 15, 12, 15);',
       '',
       'const head = w.addStack();',
       'head.layoutHorizontally();',
       'head.centerAlignContent();',
-      'const titleTxt = head.addText("📅 今日待办 · " + shortToday);',
-      'titleTxt.font = Font.boldSystemFont(13);',
+      'head.url = APP_URL;',
+      'const titleTxt = head.addText("今日待办");',
+      'titleTxt.font = Font.boldSystemFont(15.5);',
       'titleTxt.textColor = new Color("#FFFFFF");',
+      'head.addSpacer(6);',
+      'const cntTxt = head.addText(todayOpen.length + "/" + totalCnt);',
+      'cntTxt.font = Font.boldSystemFont(13);',
+      'cntTxt.textColor = new Color("#CBD5E1");',
       'head.addSpacer();',
-      'const badgeTxt = head.addText(todayOpen.length > 0 ? ("待办 " + todayOpen.length + " 项") : "今日已清");',
-      'badgeTxt.font = Font.boldSystemFont(11);',
-      'badgeTxt.textColor = new Color("#FDE68A");',
+      'const moreTxt = head.addText("日程 ›");',
+      'moreTxt.font = Font.boldSystemFont(12);',
+      'moreTxt.textColor = new Color("#FDE68A");',
       '',
       'w.addSpacer(8);',
-      'const maxShow = config.widgetFamily === "small" ? 3 : 5;',
+      'const maxShow = config.widgetFamily === "small" ? 2 : (config.widgetFamily === "large" ? 6 : 3);',
       'if (todayOpen.length === 0) {',
       '  const empty = w.addText("✨ 今日待办事项已全部完成");',
-      '  empty.font = Font.systemFont(12);',
+      '  empty.font = Font.systemFont(14);',
       '  empty.textColor = new Color("#CBD5E1");',
       '} else {',
       '  const slice = todayOpen.slice(0, maxShow);',
       '  for (let i = 0; i < slice.length; i++) {',
       '    const t = slice[i];',
       '    const isOver = t.dueDate && t.dueDate < todayKey;',
-      '    const suffix = isOver ? " (超期)" : (t.dueTime ? (" " + t.dueTime) : "");',
-      '    const row = w.addText("○ " + (t.title || "") + suffix);',
-      '    row.font = Font.systemFont(12.5);',
-      '    row.textColor = isOver ? new Color("#FCA5A5") : new Color("#F8FAFC");',
-      '    row.lineLimit = 1;',
-      '    if (i < slice.length - 1) w.addSpacer(4);',
+      '    const shortDue = t.dueDate ? (t.dueDate.startsWith(curYPrefix) ? t.dueDate.slice(5) : t.dueDate) : "";',
+      '    const cName = catMap[t.categoryId] || "默认";',
+      '    const subStr = cName + " · 日程:" + shortDue + (t.dueTime ? (" " + t.dueTime) : " 全天") + (isOver ? " · 超期" : "");',
+      '    const row = w.addStack();',
+      '    row.layoutHorizontally();',
+      '    row.centerAlignContent();',
+      '    row.url = APP_URL + "&completeId=" + encodeURIComponent(t.id);',
+      '    const circle = row.addText("◯");',
+      '    circle.font = Font.boldSystemFont(16);',
+      '    circle.textColor = new Color("#7DD3FC");',
+      '    row.addSpacer(8);',
+      '    const col = row.addStack();',
+      '    col.layoutVertically();',
+      '    const tLine = col.addText(t.title || "未命名事项");',
+      '    tLine.font = Font.boldSystemFont(14.5);',
+      '    tLine.textColor = new Color("#FFFFFF");',
+      '    tLine.lineLimit = 1;',
+      '    const sLine = col.addText(subStr);',
+      '    sLine.font = Font.systemFont(11.5);',
+      '    sLine.textColor = isOver ? new Color("#FCA5A5") : new Color("#CBD5E1");',
+      '    sLine.lineLimit = 1;',
+      '    row.addSpacer();',
+      '    if (i < slice.length - 1) w.addSpacer(6);',
       '  }',
       '}',
       'w.addSpacer();',
@@ -1205,6 +1279,8 @@
     const mondayStartMs = new Date(nowObj.getFullYear(), nowObj.getMonth(), nowObj.getDate() - dow, 0, 0, 0, 0).getTime();
 
     const doneTasks = tasks.filter((t) => !!t.completedAt);
+    const unarchivedDoneTasks = doneTasks.filter((t) => !t.archivedAt);
+    const archivedDoneCnt = doneTasks.length - unarchivedDoneTasks.length;
     const weekDone = doneTasks.filter((t) => t.completedAt >= mondayStartMs).length;
     const monthDone = doneTasks.filter((t) => S.formatDateKey(t.completedAt).startsWith(curPrefix)).length;
 
@@ -1217,7 +1293,16 @@
     if ($('statWeekDone')) $('statWeekDone').textContent = weekDone;
     if ($('statMonthDone')) $('statMonthDone').textContent = monthDone;
     if ($('statDigestRate')) $('statDigestRate').textContent = digestRate + '%';
-    $('myStatsSub').textContent = `待办 ${listOpenCnt} 项 · 累计完成 ${doneTasks.length} 项`;
+    $('myStatsSub').textContent = `待办 ${listOpenCnt} 项 · 累计完成 ${doneTasks.length} 项（已归档 ${archivedDoneCnt} 项）`;
+
+    if ($('exportUnarchivedXlsxBtn')) {
+      $('exportUnarchivedXlsxBtn').textContent = unarchivedDoneTasks.length > 0
+        ? `导出并归档未归档事项 (${unarchivedDoneTasks.length}条 .xlsx)`
+        : '导出并归档未归档事项 (暂无新增)';
+    }
+    if ($('exportAllDoneXlsxBtn')) {
+      $('exportAllDoneXlsxBtn').textContent = `导出全部已完成 (${doneTasks.length}条 .xlsx)`;
+    }
 
     const orderEl = $('dockOrderConfigList');
     if (orderEl) {
@@ -1420,6 +1505,11 @@
     }
     $('doneFieldWrap').classList.toggle('is-empty', !hasDone);
     $('clearEditDoneBtn').classList.toggle('hidden', !hasDone);
+    if ($('toggleArchiveTaskBtn')) {
+      const curTask = editingTaskId ? store.tasks.find((x) => x.id === editingTaskId) : null;
+      $('toggleArchiveTaskBtn').classList.toggle('hidden', !hasDone);
+      $('toggleArchiveTaskBtn').textContent = (curTask && curTask.archivedAt) ? '取消归档' : '设为已归档';
+    }
   }
 
   function openTaskModal(taskId) {
@@ -1454,7 +1544,8 @@
       lines += `<div class="detail-line"><span class="detail-k">周期标记</span><span class="detail-v">${esc(t.repeatTag)}</span></div>`;
     }
     if (t.completedAt) {
-      lines += `<div class="detail-line"><span class="detail-k">完成记录</span><span class="detail-v">${esc(S.formatFullTime(t.completedAt))}（时隔 ${esc(S.formatDuration(t.createdAt, t.completedAt))}）</span></div>`;
+      lines += `<div class="detail-line"><span class="detail-k">完成记录</span><span class="detail-v">${esc(S.formatFullTime(t.completedAt))}（时隔 ${esc(S.formatTaskDuration(t))}）</span></div>`;
+      lines += `<div class="detail-line"><span class="detail-k">归档状态</span><span class="detail-v">${t.archivedAt ? ('📦 已归档（' + esc(S.formatFullTime(t.archivedAt)) + '）') : '未归档（下次导出时将自动包含并归档）'}</span></div>`;
     } else if (t.expiredAt) {
       lines += `<div class="detail-line"><span class="detail-k">当前状态</span><span class="detail-v">已失效（${esc(S.formatFullTime(t.expiredAt))}）</span></div>`;
     }
@@ -1497,10 +1588,100 @@
     if (activeTab === 'settings') renderSettings();
   }
 
-  window.TimeTraceApp = { triggerSync, switchTab, showToast, openAddModal, closeAddModal, openClockPicker, closeClockPicker, openTaskModal, closeTaskModal, checkUnsavedOnExit, renderAll, finishShelfLifeItem, getState: () => ({ store, cfg }) };
+  function completeTaskFromWidget(taskId, completedAtMs) {
+    if (!taskId) return;
+    const t = store.tasks.find((x) => x && x.id === taskId);
+    if (!t || t.deletedAt) return;
+    const ts = Number(completedAtMs) || Date.now();
+    t.completedAt = ts;
+    t.expiredAt = null;
+    t.updatedAt = ts;
+    S.saveStore(store);
+    renderAll();
+    scheduleAutoSync();
+  }
+
+  function syncPendingFromAndroidWidget() {
+    if (!window.AndroidBridge || typeof window.AndroidBridge.consumeWidgetCompletions !== 'function') return false;
+    let changed = false;
+    try {
+      const raw = window.AndroidBridge.consumeWidgetCompletions();
+      if (raw && raw !== '{}') {
+        const map = JSON.parse(raw);
+        Object.keys(map).forEach((taskId) => {
+          const t = store.tasks.find((x) => x && x.id === taskId);
+          if (t && !t.deletedAt && !t.completedAt) {
+            const ts = Number(map[taskId]) || Date.now();
+            t.completedAt = ts;
+            t.expiredAt = null;
+            t.updatedAt = ts;
+            changed = true;
+          }
+        });
+      }
+    } catch (e) {}
+    if (changed) {
+      S.saveStore(store);
+      renderAll();
+      scheduleAutoSync();
+    }
+    return changed;
+  }
+
+  function openFromWidget(targetTab) {
+    syncPendingFromAndroidWidget();
+    closeClockPicker();
+    closeTaskModal();
+    const n = new Date();
+    calYear = n.getFullYear();
+    calMonth = n.getMonth();
+    calCursorDate = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+    timelineDate = S.formatDateKey(n.getTime());
+    switchTab(targetTab || 'todo');
+  }
+
+  window.TimeTraceApp = {
+    triggerSync,
+    switchTab,
+    showToast,
+    openAddModal,
+    closeAddModal,
+    openClockPicker,
+    closeClockPicker,
+    openTaskModal,
+    closeTaskModal,
+    checkUnsavedOnExit,
+    renderAll,
+    finishShelfLifeItem,
+    completeTaskFromWidget,
+    syncPendingFromAndroidWidget,
+    openFromWidget,
+    getState: () => ({ store, cfg })
+  };
 
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
+    syncPendingFromAndroidWidget();
+
+    let launchFromWidget = false;
+    try {
+      if (window.AndroidBridge && typeof window.AndroidBridge.consumeLaunchTab === 'function') {
+        const lt = window.AndroidBridge.consumeLaunchTab();
+        if (lt === 'todo') launchFromWidget = true;
+      }
+      if (location.search) {
+        const sp = new URLSearchParams(location.search);
+        if (sp.get('from') === 'widget') launchFromWidget = true;
+        const completeId = sp.get('completeId');
+        if (completeId) {
+          completeTaskFromWidget(completeId, Date.now());
+          if (window.history && typeof window.history.replaceState === 'function') {
+            window.history.replaceState({}, '', location.pathname + '?from=widget');
+          }
+        }
+      }
+    } catch (e) {}
+
     renderSettings();
     if ((cfg.mode === 'gitee' && cfg.giteeToken && cfg.gistId) || (cfg.mode === 'server' && cfg.serverUrl)) {
       updateSyncBadge('ok', '已绑定');
@@ -1508,7 +1689,11 @@
     } else {
       updateSyncBadge('', '本地模式');
     }
-    if (cfg.startPage === 'add' || cfg.startPage === 'list') {
+
+    if (launchFromWidget) {
+      timelineDate = S.formatDateKey(Date.now());
+      switchTab('todo');
+    } else if (cfg.startPage === 'add' || cfg.startPage === 'list') {
       switchTab(cfg.startPage);
     } else {
       switchTab('todo');
@@ -1905,6 +2090,7 @@
       const now = Date.now();
       if (t.completedAt) {
         t.completedAt = null;
+        t.archivedAt = null;
       } else {
         t.completedAt = now;
         t.expiredAt = null;
@@ -1915,7 +2101,7 @@
       if (t.completedAt) {
         const extra = isListTask(t) ? ' · 已入日程' : '';
         showToast(
-          '已完成 · 时隔 ' + S.formatDuration(t.createdAt, t.completedAt) + extra,
+          '已完成 · 时隔 ' + S.formatTaskDuration(t) + extra,
           '+ 写备注',
           () => {
             openTaskModal(t.id);
@@ -2377,6 +2563,20 @@
       if ($('editStatusSelect').value === 'done') $('editStatusSelect').value = 'open';
       syncModalPickerState();
     });
+    if ($('toggleArchiveTaskBtn')) {
+      $('toggleArchiveTaskBtn').addEventListener('click', () => {
+        const t = store.tasks.find((x) => x.id === editingTaskId);
+        if (!t) return;
+        const now = Date.now();
+        t.archivedAt = t.archivedAt ? null : now;
+        t.updatedAt = now;
+        S.saveStore(store);
+        openTaskModal(t.id);
+        renderAll();
+        showToast(t.archivedAt ? '📦 已设为已归档（导出未归档事项时将自动跳过）' : '已取消归档（下次导出未归档事项时将包含本条）');
+        scheduleAutoSync();
+      });
+    }
     $('saveTaskBtn').addEventListener('click', () => {
       const t = store.tasks.find((x) => x.id === editingTaskId);
       if (!t) return;
@@ -2402,9 +2602,11 @@
         t.expiredAt = null;
       } else if (st === 'expired') {
         t.completedAt = null;
+        t.archivedAt = null;
         t.expiredAt = t.expiredAt || Date.now();
       } else {
         t.completedAt = null;
+        t.archivedAt = null;
         t.expiredAt = null;
       }
 
@@ -2680,42 +2882,107 @@
       } catch (err) { showToast(err.message); }
     });
 
-    if ($('exportDurianXlsxBtn')) {
-      $('exportDurianXlsxBtn').addEventListener('click', () => {
+    function buildDoneTasksXlsxRows(list) {
+      const rows = [['标题', '内容', '日期']];
+      list.forEach((t) => {
+        const catName = getCat(t.categoryId).name;
+        const kindTxt = isListTask(t)
+          ? (t.dueDate ? `待办清单(DDL ${t.dueDate})` : '待办清单')
+          : `日程提醒(${t.dueDate || ''}${t.dueTime ? (' ' + t.dueTime) : ' 全天'})`;
+        const parts = [
+          `事项：${t.title || ''}`,
+          `分类：${catName} · ${kindTxt}`
+        ];
+        if (t.repeatTag) parts.push(`周期：${t.repeatTag}`);
+        parts.push(`创建时间：${S.formatFullTime(t.createdAt)}`);
+        if (t.note) parts.push(`创建备注：${t.note}`);
+        parts.push(`完成时间：${S.formatFullTime(t.completedAt)}（时隔 ${S.formatTaskDuration(t)}）`);
+        if (t.completeNote) parts.push(`完成备注：${t.completeNote}`);
+        const contentStr = parts.join('\n');
+        const dateStr = S.formatFullTime(t.completedAt); // yyyy-MM-dd HH:mm:ss
+        rows.push(['', contentStr, dateStr]);
+      });
+      return rows;
+    }
+
+    if ($('exportUnarchivedXlsxBtn')) {
+      $('exportUnarchivedXlsxBtn').addEventListener('click', () => {
+        const unarchivedList = activeTasks()
+          .filter((t) => !!t.completedAt && !t.archivedAt)
+          .sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0));
+        if (!unarchivedList.length) {
+          const totalDone = activeTasks().filter((t) => !!t.completedAt).length;
+          showToast(totalDone > 0
+            ? '当前所有已完成事项均已归档，无新增待导出项（如需全量重导可点右侧「导出全部已完成」）'
+            : '当前暂无「已完成」事项，完成事项打勾后即可导出并归档');
+          return;
+        }
+        const rows = buildDoneTasksXlsxRows(unarchivedList);
+        const fn = '未归档完成事项_时光待办_' + S.formatDateKey(Date.now()) + '.xlsx';
+        const where = Sync.exportXlsxFile(fn, rows);
+        const nowTs = Date.now();
+        const archivedIds = unarchivedList.map((t) => t.id);
+        unarchivedList.forEach((t) => {
+          t.archivedAt = nowTs;
+          t.updatedAt = nowTs;
+        });
+        S.saveStore(store);
+        cfg.lastBackupAt = nowTs;
+        S.saveConfig(cfg);
+        renderAll();
+        scheduleAutoSync();
+
+        const msg = where === 'android_downloads'
+          ? `📦 已导出并归档 ${unarchivedList.length} 条至 Download/${fn}`
+          : `📦 已导出并归档 ${unarchivedList.length} 条新增完成事项`;
+        showToast(msg, '撤销归档', () => {
+          const uTs = Date.now();
+          archivedIds.forEach((id) => {
+            const item = store.tasks.find((x) => x && x.id === id);
+            if (item) {
+              item.archivedAt = null;
+              item.updatedAt = uTs;
+            }
+          });
+          S.saveStore(store);
+          renderAll();
+          showToast(`已撤销本次 ${archivedIds.length} 条事项的归档标记`);
+          scheduleAutoSync();
+        }, { primary: true });
+      });
+    }
+
+    if ($('exportAllDoneXlsxBtn')) {
+      $('exportAllDoneXlsxBtn').addEventListener('click', () => {
         const doneList = activeTasks()
           .filter((t) => !!t.completedAt)
           .sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0));
         if (!doneList.length) {
-          showToast('当前暂无「已完成」事项，完成事项打勾后即可导出归档');
+          showToast('当前暂无「已完成」事项');
           return;
         }
-        const rows = [['标题', '内容', '日期']];
-        doneList.forEach((t) => {
-          const catName = getCat(t.categoryId).name;
-          const kindTxt = isListTask(t)
-            ? (t.dueDate ? `待办清单(DDL ${t.dueDate})` : '待办清单')
-            : `日程提醒(${t.dueDate || ''}${t.dueTime ? (' ' + t.dueTime) : ' 全天'})`;
-          const parts = [
-            `事项：${t.title || ''}`,
-            `分类：${catName} · ${kindTxt}`
-          ];
-          if (t.repeatTag) parts.push(`周期：${t.repeatTag}`);
-          parts.push(`创建时间：${S.formatFullTime(t.createdAt)}`);
-          if (t.note) parts.push(`创建备注：${t.note}`);
-          parts.push(`完成时间：${S.formatFullTime(t.completedAt)}（时隔 ${S.formatDuration(t.createdAt, t.completedAt)}）`);
-          if (t.completeNote) parts.push(`完成备注：${t.completeNote}`);
-          const contentStr = parts.join('\n');
-          const dateStr = S.formatFullTime(t.completedAt); // yyyy-MM-dd HH:mm:ss
-          rows.push(['', contentStr, dateStr]);
-        });
-        const fn = '榴莲日记导入_时光待办_' + S.formatDateKey(Date.now()) + '.xlsx';
+        const rows = buildDoneTasksXlsxRows(doneList);
+        const fn = '全部已完成事项_时光待办_' + S.formatDateKey(Date.now()) + '.xlsx';
         const where = Sync.exportXlsxFile(fn, rows);
-        cfg.lastBackupAt = Date.now();
+        const nowTs = Date.now();
+        const newlyArchivedIds = [];
+        doneList.forEach((t) => {
+          if (!t.archivedAt) {
+            t.archivedAt = nowTs;
+            t.updatedAt = nowTs;
+            newlyArchivedIds.push(t.id);
+          }
+        });
+        if (newlyArchivedIds.length > 0) {
+          S.saveStore(store);
+          scheduleAutoSync();
+        }
+        cfg.lastBackupAt = nowTs;
         S.saveConfig(cfg);
-        refreshGuardBadge();
+        renderAll();
         showToast(where === 'android_downloads'
-          ? (`已导出 ${doneList.length} 条记录至 Download/${fn}`)
-          : (`已导出榴莲日记 Excel (${doneList.length} 条记录)`));
+          ? (`已导出全部 ${doneList.length} 条已完成记录至 Download/${fn}`)
+          : (`已导出全部已完成 Excel (${doneList.length} 条记录)`));
       });
     }
 
@@ -2728,14 +2995,15 @@
       showToast(where === 'android_downloads' ? ('已保存至手机 Download/' + fn) : '备份文件已导出');
     });
     $('exportCsvBtn').addEventListener('click', () => {
-      const rows = [['事项名称', '分类', '状态', '截止日期(DDL)', '创建时间', '完成时间', '时隔跨度', '创建备注', '完成备注']];
+      const rows = [['事项名称', '分类', '状态', '是否已归档', '截止日期(DDL)', '创建时间', '完成时间', '时隔跨度', '创建备注', '完成备注']];
       activeTasks().forEach((t) => {
         const stText = t.completedAt ? '已完成' : (t.expiredAt ? '已失效' : '待完成');
+        const archText = (t.completedAt && t.archivedAt) ? '已归档' : '';
         rows.push([
-          t.title, getCat(t.categoryId).name, stText,
+          t.title, getCat(t.categoryId).name, stText, archText,
           t.dueDate || '无时间',
           S.formatFullTime(t.createdAt), t.completedAt ? S.formatFullTime(t.completedAt) : '',
-          t.completedAt ? S.formatDuration(t.createdAt, t.completedAt) : '',
+          t.completedAt ? S.formatTaskDuration(t) : '',
           t.note || '', t.completeNote || ''
         ]);
       });

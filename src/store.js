@@ -15,76 +15,12 @@ window.TimeTraceStore = (function () {
     ];
   }
 
-  function seedSampleTasks() {
-    const now = Date.now();
-    const d = new Date(now);
-    const todayKey = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
-    const ddlD = new Date(now + 5 * 86400000);
-    const ddlKey = ddlD.getFullYear() + '-' + pad(ddlD.getMonth() + 1) + '-' + pad(ddlD.getDate());
-    return [
-      {
-        id: 't_welcome_0',
-        title: '给小猫做体内外驱虫',
-        note: '全天任意时间做即可（有固定日期、无具体几点，每6个月提醒一次）',
-        completeNote: '',
-        categoryId: 'cat_life',
-        taskKind: 'schedule',
-        dueDate: todayKey,
-        dueTime: null,
-        repeatSeriesId: 'rep_welcome_cat',
-        repeatTag: '长期·每6个月 (1/10)',
-        createdAt: now - 40 * 60000,
-        completedAt: null,
-        expiredAt: null,
-        updatedAt: now - 40 * 60000,
-        deletedAt: null
-      },
-      {
-        id: 't_welcome_ddl',
-        title: '提交阶段性研究论文初稿',
-        note: '属于【待办清单】里的带 DDL 事项：在清单中置顶显示「剩5天」倒计时方便每天推进，同时在日历截止日那天同步打点挂号！',
-        completeNote: '',
-        categoryId: 'cat_work',
-        taskKind: 'list',
-        dueDate: ddlKey,
-        dueTime: null,
-        createdAt: now - 2 * 86400000,
-        completedAt: null,
-        expiredAt: null,
-        updatedAt: now - 38 * 60000,
-        deletedAt: null
-      },
-      {
-        id: 't_welcome_1',
-        title: '看朋友安利的电影《星际穿越》',
-        note: '属于【待办清单】无日期事项，跨天常驻不消失；哪天看完了打勾，会自动记录到那天的【日程】里。',
-        completeNote: '',
-        categoryId: 'cat_idea',
-        taskKind: 'list',
-        dueDate: null,
-        dueTime: null,
-        createdAt: now - 3 * 86400000 - 35 * 60000,
-        completedAt: null,
-        expiredAt: null,
-        updatedAt: now - 35 * 60000,
-        deletedAt: null
-      },
-      {
-        id: 't_welcome_2',
-        title: '拔草收藏很久的街角咖啡馆',
-        note: '朋友推荐桂花拿铁很棒',
-        completeNote: '今天去喝了，阳光很好，从清单完成后已自动同步到今日日程！',
-        categoryId: 'cat_life',
-        taskKind: 'list',
-        dueDate: null,
-        dueTime: null,
-        createdAt: now - 12 * 86400000 - 2 * 3600000,
-        completedAt: now - 25 * 60000,
-        expiredAt: null,
-        updatedAt: now - 25 * 60000,
-        deletedAt: null
-      }
-    ];
+  function isPresetWelcomeTask(t) {
+    if (!t) return true;
+    const id = String(t.id || '');
+    if (id.startsWith('t_welcome_')) return true;
+    if (t.repeatSeriesId === 'rep_welcome_cat') return true;
+    return false;
   }
 
   function loadStore() {
@@ -93,6 +29,7 @@ window.TimeTraceStore = (function () {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.tasks)) {
+          parsed.tasks = parsed.tasks.filter((t) => !isPresetWelcomeTask(t));
           if (!Array.isArray(parsed.categories) || !parsed.categories.length) {
             parsed.categories = defaultCategories();
           } else {
@@ -112,7 +49,7 @@ window.TimeTraceStore = (function () {
       schemaVersion: 1,
       updatedAt: Date.now(),
       categories: defaultCategories(),
-      tasks: seedSampleTasks()
+      tasks: []
     };
     saveStore(init);
     return init;
@@ -198,6 +135,27 @@ window.TimeTraceStore = (function () {
     return remHours > 0 ? (days + '天' + remHours + '小时') : (days + '天');
   }
 
+  function getTaskBaseTimeMs(t) {
+    if (t && (t.repeatSeriesId || t.repeatTag) && t.dueDate) {
+      const p = String(t.dueDate).split('-').map(Number);
+      if (p.length === 3 && !isNaN(p[0]) && !isNaN(p[1]) && !isNaN(p[2])) {
+        let hh = 0, mm = 0;
+        if (t.dueTime && String(t.dueTime).includes(':')) {
+          const tp = String(t.dueTime).split(':').map(Number);
+          hh = isNaN(tp[0]) ? 0 : tp[0];
+          mm = isNaN(tp[1]) ? 0 : tp[1];
+        }
+        return new Date(p[0], p[1] - 1, p[2], hh, mm, 0, 0).getTime();
+      }
+    }
+    return t ? t.createdAt : null;
+  }
+
+  function formatTaskDuration(t) {
+    if (!t || !t.completedAt) return '';
+    return formatDuration(getTaskBaseTimeMs(t), t.completedAt);
+  }
+
   function uid(prefix) {
     return (prefix || 'id') + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
   }
@@ -205,6 +163,6 @@ window.TimeTraceStore = (function () {
   return {
     PALETTE, loadStore, saveStore, loadConfig, saveConfig,
     formatShortTime, formatFullTime, formatDateKey, formatClock,
-    toDatetimeLocal, formatDuration, uid
+    toDatetimeLocal, formatDuration, getTaskBaseTimeMs, formatTaskDuration, isPresetWelcomeTask, uid
   };
 })();

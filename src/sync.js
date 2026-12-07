@@ -19,11 +19,19 @@ window.TimeTraceSync = (function () {
     return Array.from(map.values());
   }
 
+  function isPresetTask(it) {
+    if (!it) return true;
+    const id = String(it.id || '');
+    return id.startsWith('t_welcome_') || it.repeatSeriesId === 'rep_welcome_cat';
+  }
+
   function mergeStores(localStore, remoteStore) {
+    const cleanLocal = (localStore.tasks || []).filter((t) => !isPresetTask(t));
+    const cleanRemote = (remoteStore.tasks || []).filter((t) => !isPresetTask(t));
     return {
       schemaVersion: 1,
       updatedAt: Date.now(),
-      tasks: mergeById(localStore.tasks, remoteStore.tasks),
+      tasks: mergeById(cleanLocal, cleanRemote),
       categories: mergeById(localStore.categories, remoteStore.categories)
     };
   }

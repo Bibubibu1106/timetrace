@@ -467,6 +467,8 @@ body::before {
 .badge-expired { background: rgba(100, 116, 139, 0.18); color: #64748b; font-weight: 600; }
 [data-theme="dark"] .badge-expired { color: #94a3b8; }
 .badge-duration { background: var(--amber-soft); color: var(--amber); font-weight: 600; }
+.badge-archived { background: rgba(99, 102, 241, 0.14); color: #4f46e5; font-weight: 600; }
+[data-theme="dark"] .badge-archived { background: rgba(129, 140, 248, 0.20); color: #a5b4fc; }
 .badge-ddl { background: rgba(236, 72, 153, 0.13); color: #be185d; font-weight: 600; }
 .badge-ddl-soon { background: rgba(249, 115, 22, 0.16); color: #c2410c; font-weight: 650; }
 .badge-ddl-overdue { background: var(--danger-soft); color: var(--danger); font-weight: 650; }

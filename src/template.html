@@ -273,7 +273,8 @@
         <div class="glass-card setting-panel">
           <h2 class="panel-title" style="margin-bottom:10px">本地数据备份与导出</h2>
           <div class="btn-row">
-            <button id="exportDurianXlsxBtn" type="button" class="btn-soft btn-primary">导出榴莲日记 Excel (.xlsx)</button>
+            <button id="exportUnarchivedXlsxBtn" type="button" class="btn-soft btn-primary">导出并归档未归档事项 (.xlsx)</button>
+            <button id="exportAllDoneXlsxBtn" type="button" class="btn-soft">导出全部已完成 (.xlsx)</button>
             <button id="exportJsonBtn" type="button" class="btn-soft">导出 JSON 备份</button>
             <button id="exportCsvBtn" type="button" class="btn-soft">导出 CSV 表格</button>
             <button id="importJsonBtn" type="button" class="btn-soft">导入 JSON 备份</button>
@@ -580,8 +581,11 @@
           <button id="deleteTaskBtn" type="button" class="btn-soft btn-danger">删除事项</button>
           <button id="deleteSeriesBtn" type="button" class="btn-soft btn-danger hidden">删整组</button>
         </div>
-        <button id="clearEditDoneBtn" type="button" class="btn-soft hidden">设为未完</button>
-        <button id="saveTaskBtn" type="button" class="btn-soft btn-primary">保存修改</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="toggleArchiveTaskBtn" type="button" class="btn-soft hidden">设为已归档</button>
+          <button id="clearEditDoneBtn" type="button" class="btn-soft hidden">设为未完</button>
+          <button id="saveTaskBtn" type="button" class="btn-soft btn-primary">保存修改</button>
+        </div>
       </div>
     </div>
   </div>

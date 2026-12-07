@@ -15,7 +15,8 @@ OUT_APK="$BASE_DIR/时光待办.apk"
 
 mkdir -p "$ASSETS_DIR" "$BUILD_DIR"
 
-echo "[1/4] Syncing Web/PWA assets into Android assets/..."
+echo "[1/4] Bundling & syncing Web/PWA assets into Android assets/..."
+python3 "$BASE_DIR/src/bundle.py"
 cp "$BASE_DIR/index.html" "$BASE_DIR/src/styles.css" "$BASE_DIR/src/store.js" "$BASE_DIR/src/sync.js" "$BASE_DIR/src/app.js" "$BASE_DIR/manifest.json" "$BASE_DIR/icon.svg" "$BASE_DIR/icon-192.png" "$BASE_DIR/apple-touch-icon.png" "$ASSETS_DIR/"
 
 export JAVA_HOME="$TOOLS_DIR/jdk/zulu-17.jdk/Contents/Home"
