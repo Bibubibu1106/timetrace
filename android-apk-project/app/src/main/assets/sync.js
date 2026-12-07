@@ -97,6 +97,19 @@ window.TimeTraceSync = (function () {
     const mergedItems = mergeById(l.items, r.items).filter(
       (it) => it && it.id && !(deletedItemIds[it.id] && deletedItemIds[it.id] >= (Number(it.updatedAt) || 0))
     );
+    const deletedStorageIds = {};
+    if (r.deletedStorageIds && typeof r.deletedStorageIds === 'object') {
+      Object.keys(r.deletedStorageIds).forEach((k) => { deletedStorageIds[k] = Number(r.deletedStorageIds[k]) || 1; });
+    }
+    if (l.deletedStorageIds && typeof l.deletedStorageIds === 'object') {
+      Object.keys(l.deletedStorageIds).forEach((k) => {
+        const tl = Number(l.deletedStorageIds[k]) || 1;
+        if (!deletedStorageIds[k] || tl > deletedStorageIds[k]) deletedStorageIds[k] = tl;
+      });
+    }
+    const mergedCustomStorages = mergeById(l.customStorages, r.customStorages).filter(
+      (cs) => cs && cs.id && !(deletedStorageIds[cs.id] && deletedStorageIds[cs.id] >= (Number(cs.updatedAt) || 0))
+    );
     const lAlert = (l.alertConfig && typeof l.alertConfig === 'object') ? l.alertConfig : {};
     const rAlert = (r.alertConfig && typeof r.alertConfig === 'object') ? r.alertConfig : {};
     const newerAlert = (Number(lAlert.updatedAt) || 0) >= (Number(rAlert.updatedAt) || 0) ? lAlert : rAlert;
@@ -105,17 +118,20 @@ window.TimeTraceSync = (function () {
       todoDays: Number(newerAlert.todoDays) > 0 ? Number(newerAlert.todoDays) : 3,
       updatedAt: Math.max(Number(lAlert.updatedAt) || 0, Number(rAlert.updatedAt) || 0)
     };
+    const olderCfg = lCfgTime >= rCfgTime ? r : l;
     return Object.assign({}, r, l, {
       schemaVersion: 4,
       updatedAt: Date.now(),
       storageConfigUpdatedAt: Math.max(lCfgTime, rCfgTime),
       disabledStorageIds: Array.isArray(newerCfg.disabledStorageIds) ? newerCfg.disabledStorageIds : (r.disabledStorageIds || []),
       deletedPresetIds: Array.isArray(newerCfg.deletedPresetIds) ? newerCfg.deletedPresetIds : (r.deletedPresetIds || []),
-      presetCustomIcons: Object.assign({}, r.presetCustomIcons || {}, l.presetCustomIcons || {}),
+      deletedStorageIds,
+      presetCustomIcons: Object.assign({}, olderCfg.presetCustomIcons || {}, newerCfg.presetCustomIcons || {}),
+      presetCustomMeta: Object.assign({}, olderCfg.presetCustomMeta || {}, newerCfg.presetCustomMeta || {}),
       barcodeMemory: Object.assign({}, r.barcodeMemory || {}, l.barcodeMemory || {}),
       deletedItemIds,
       alertConfig,
-      customStorages: mergeById(l.customStorages, r.customStorages),
+      customStorages: mergedCustomStorages,
       items: mergedItems
     });
   }
