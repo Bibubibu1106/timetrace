@@ -125,6 +125,7 @@ window.TimeTraceSync = (function () {
       storageConfigUpdatedAt: Math.max(lCfgTime, rCfgTime),
       disabledStorageIds: Array.isArray(newerCfg.disabledStorageIds) ? newerCfg.disabledStorageIds : (r.disabledStorageIds || []),
       deletedPresetIds: Array.isArray(newerCfg.deletedPresetIds) ? newerCfg.deletedPresetIds : (r.deletedPresetIds || []),
+      storageOrder: Array.isArray(newerCfg.storageOrder) ? newerCfg.storageOrder : (olderCfg.storageOrder || []),
       deletedStorageIds,
       presetCustomIcons: Object.assign({}, olderCfg.presetCustomIcons || {}, newerCfg.presetCustomIcons || {}),
       presetCustomMeta: Object.assign({}, olderCfg.presetCustomMeta || {}, newerCfg.presetCustomMeta || {}),
