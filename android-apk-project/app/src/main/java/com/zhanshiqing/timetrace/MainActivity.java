@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private int insetTopDp = 0;
     private int insetBotDp = 0;
+    private int kbHeightDp = 0;
 
     public static boolean notifyWidgetTaskCompleted(final String taskId, final long completedAt) {
         final MainActivity inst = activeInstance;
@@ -87,6 +88,9 @@ public class MainActivity extends Activity {
                 int rawBotDp = Math.round(insets.getSystemWindowInsetBottom() / density);
                 if (rawBotDp <= 64) {
                     insetBotDp = rawBotDp;
+                    kbHeightDp = 0;
+                } else {
+                    kbHeightDp = Math.max(0, rawBotDp - insetBotDp);
                 }
                 injectSafeInsets();
                 return insets;
@@ -212,8 +216,12 @@ public class MainActivity extends Activity {
 
     private void injectSafeInsets() {
         if (webView == null) return;
+        final boolean isKbOpen = kbHeightDp > 48;
         final String js = "document.documentElement.style.setProperty('--safe-top','" + insetTopDp + "px');"
-            + "document.documentElement.style.setProperty('--safe-bot','" + insetBotDp + "px');";
+            + "document.documentElement.style.setProperty('--safe-bot','" + insetBotDp + "px');"
+            + "document.documentElement.style.setProperty('--kb-height','" + kbHeightDp + "px');"
+            + "if(document.body){document.body.classList.toggle('kb-open'," + (isKbOpen ? "true" : "false") + ");}"
+            + "if(" + (isKbOpen ? "true" : "false") + "&&document.activeElement&&(document.activeElement.tagName==='INPUT'||document.activeElement.tagName==='TEXTAREA')){setTimeout(function(){try{document.activeElement.scrollIntoView({block:'center',behavior:'smooth'});}catch(e){}},60);}";
         webView.post(new Runnable() {
             @Override
             public void run() {
