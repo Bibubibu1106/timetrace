@@ -1349,11 +1349,6 @@ body.kb-open .modal-mask {
             <span id="sideSyncDot" class="sync-dot"></span>
             <span id="sideSyncLabel">本地模式</span>
           </button>
-          <button id="sideThemeBtn" type="button" class="icon-btn" aria-label="切换深浅色模式">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </button>
         </div>
         <div class="kbd-hint">快捷键：按 N 新建 · 按 / 搜索</div>
       </div>
@@ -1373,11 +1368,6 @@ body.kb-open .modal-mask {
         <button id="syncBtn" type="button" class="sync-pill" title="立即多端同步">
           <span id="syncDot" class="sync-dot"></span>
           <span id="syncLabel">本地模式</span>
-        </button>
-        <button id="themeBtn" type="button" class="icon-btn" aria-label="切换深浅色模式">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-          </svg>
         </button>
       </div>
     </header>
@@ -2614,8 +2604,21 @@ window.TimeTraceSync = (function () {
     }
   }
 
-  function applyTheme() {
-    const isDark = cfg.theme === 'dark';
+  function isSystemDark() {
+    if (window.AndroidBridge && typeof window.AndroidBridge.isSystemDarkMode === 'function') {
+      try {
+        return Boolean(window.AndroidBridge.isSystemDarkMode());
+      } catch (e) {}
+    }
+    if (window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  }
+
+  function applyTheme(explicitDark) {
+    const isDark = typeof explicitDark === 'boolean' ? explicitDark : isSystemDark();
+    cfg.theme = isDark ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0b091e' : '#2b1e54');
@@ -4182,11 +4185,22 @@ window.TimeTraceSync = (function () {
     completeTaskFromWidget,
     syncPendingFromAndroidWidget,
     openFromWidget,
+    applySystemTheme: applyTheme,
     getState: () => ({ store, cfg })
   };
 
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
+    if (window.matchMedia) {
+      try {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        if (typeof mq.addEventListener === 'function') {
+          mq.addEventListener('change', (e) => applyTheme(e.matches));
+        } else if (typeof mq.addListener === 'function') {
+          mq.addListener((e) => applyTheme(e.matches));
+        }
+      } catch (e) {}
+    }
     syncPendingFromAndroidWidget();
 
     let launchFromWidget = false;
@@ -4970,9 +4984,6 @@ window.TimeTraceSync = (function () {
     });
 
     $('searchInput').addEventListener('input', (e) => { searchQuery = e.target.value.trim(); renderTaskList(); });
-    const toggleTheme = () => { cfg.theme = cfg.theme === 'dark' ? 'light' : 'dark'; S.saveConfig(cfg); applyTheme(); };
-    $('themeBtn').addEventListener('click', toggleTheme);
-    if ($('sideThemeBtn')) $('sideThemeBtn').addEventListener('click', toggleTheme);
     $('syncBtn').addEventListener('click', () => triggerSync(false));
     if ($('sideSyncBtn')) $('sideSyncBtn').addEventListener('click', () => triggerSync(false));
 

@@ -88,8 +88,21 @@
     }
   }
 
-  function applyTheme() {
-    const isDark = cfg.theme === 'dark';
+  function isSystemDark() {
+    if (window.AndroidBridge && typeof window.AndroidBridge.isSystemDarkMode === 'function') {
+      try {
+        return Boolean(window.AndroidBridge.isSystemDarkMode());
+      } catch (e) {}
+    }
+    if (window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches;
+    }
+    return false;
+  }
+
+  function applyTheme(explicitDark) {
+    const isDark = typeof explicitDark === 'boolean' ? explicitDark : isSystemDark();
+    cfg.theme = isDark ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0b091e' : '#2b1e54');
@@ -1656,11 +1669,22 @@
     completeTaskFromWidget,
     syncPendingFromAndroidWidget,
     openFromWidget,
+    applySystemTheme: applyTheme,
     getState: () => ({ store, cfg })
   };
 
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
+    if (window.matchMedia) {
+      try {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        if (typeof mq.addEventListener === 'function') {
+          mq.addEventListener('change', (e) => applyTheme(e.matches));
+        } else if (typeof mq.addListener === 'function') {
+          mq.addListener((e) => applyTheme(e.matches));
+        }
+      } catch (e) {}
+    }
     syncPendingFromAndroidWidget();
 
     let launchFromWidget = false;
@@ -2444,9 +2468,6 @@
     });
 
     $('searchInput').addEventListener('input', (e) => { searchQuery = e.target.value.trim(); renderTaskList(); });
-    const toggleTheme = () => { cfg.theme = cfg.theme === 'dark' ? 'light' : 'dark'; S.saveConfig(cfg); applyTheme(); };
-    $('themeBtn').addEventListener('click', toggleTheme);
-    if ($('sideThemeBtn')) $('sideThemeBtn').addEventListener('click', toggleTheme);
     $('syncBtn').addEventListener('click', () => triggerSync(false));
     if ($('sideSyncBtn')) $('sideSyncBtn').addEventListener('click', () => triggerSync(false));
 

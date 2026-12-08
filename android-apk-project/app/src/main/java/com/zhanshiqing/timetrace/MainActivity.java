@@ -7,6 +7,7 @@ import android.content.ContentValues;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -66,15 +67,24 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    private boolean isSystemInNightMode() {
+        try {
+            int nightModeFlags = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+            return nightModeFlags == Configuration.UI_MODE_NIGHT_YES;
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         activeInstance = this;
         inspectLaunchIntent(getIntent(), false);
-        setupEdgeToEdge(false);
+        boolean initDark = isSystemInNightMode();
+        setupEdgeToEdge(initDark);
 
         webView = new WebView(this);
-        webView.setBackgroundColor(Color.parseColor("#2B1E54"));
+        webView.setBackgroundColor(Color.parseColor(initDark ? "#0B091E" : "#2B1E54"));
         setContentView(webView);
         insetTopDp = getFallbackStatusBarDp();
 
@@ -148,10 +158,41 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        final boolean isDark = (newConfig.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        setupEdgeToEdge(isDark);
+        if (pageLoaded && webView != null) {
+            webView.post(new Runnable() {
+                @Override
+                public void run() {
+                    webView.evaluateJavascript(
+                        "window.TimeTraceApp && window.TimeTraceApp.applySystemTheme && window.TimeTraceApp.applySystemTheme(" + (isDark ? "true" : "false") + ");",
+                        null
+                    );
+                }
+            });
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         activeInstance = this;
+        final boolean isDark = isSystemInNightMode();
+        setupEdgeToEdge(isDark);
         if (pageLoaded) {
+            if (webView != null) {
+                webView.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        webView.evaluateJavascript(
+                            "window.TimeTraceApp && window.TimeTraceApp.applySystemTheme && window.TimeTraceApp.applySystemTheme(" + (isDark ? "true" : "false") + ");",
+                            null
+                        );
+                    }
+                });
+            }
             flushWidgetEventsToWeb();
         }
     }
@@ -318,6 +359,11 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
+        @JavascriptInterface
+        public boolean isSystemDarkMode() {
+            return isSystemInNightMode();
+        }
+
         @JavascriptInterface
         public void setStatusBarDark(boolean isDark) {
             setupEdgeToEdge(isDark);
