@@ -150,6 +150,9 @@ window.TimeTraceSync = (function () {
     const storageOrder = (Array.isArray(newerCfg.storageOrder) && newerCfg.storageOrder.length > 0)
       ? newerCfg.storageOrder
       : (olderCfg.storageOrder || []);
+    const storageSnapshot = (Array.isArray(newerCfg.storageSnapshot) && newerCfg.storageSnapshot.length > 0)
+      ? newerCfg.storageSnapshot
+      : (olderCfg.storageSnapshot || []);
 
     return Object.assign({}, r, l, {
       schemaVersion: 4,
@@ -160,6 +163,7 @@ window.TimeTraceSync = (function () {
       deletedPresetIds,
       deletedPresetMap,
       storageOrder: Array.isArray(storageOrder) ? storageOrder : [],
+      storageSnapshot: Array.isArray(storageSnapshot) ? storageSnapshot : [],
       deletedStorageIds,
       presetCustomIcons: Object.assign({}, olderCfg.presetCustomIcons || {}, newerCfg.presetCustomIcons || {}),
       presetCustomMeta: Object.assign({}, olderCfg.presetCustomMeta || {}, newerCfg.presetCustomMeta || {}),
