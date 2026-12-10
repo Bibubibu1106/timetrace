@@ -969,6 +969,9 @@
     const isOpened = Boolean(it.isOpened);
     const locId = (isOpened && it.openedStorage) ? it.openedStorage : (it.initialStorage || 'fridge_cold');
     let locName = PRESET_LOC_NAMES[locId] || '保鲜库';
+    if (shelfStore && shelfStore.presetCustomMeta && shelfStore.presetCustomMeta[locId] && shelfStore.presetCustomMeta[locId].name) {
+      locName = shelfStore.presetCustomMeta[locId].name;
+    }
     if (shelfStore && Array.isArray(shelfStore.customStorages)) {
       const cLoc = shelfStore.customStorages.find((c) => c && c.id === locId);
       if (cLoc && cLoc.name) locName = cLoc.name;

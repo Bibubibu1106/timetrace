@@ -118,14 +118,48 @@ window.TimeTraceSync = (function () {
       todoDays: Number(newerAlert.todoDays) > 0 ? Number(newerAlert.todoDays) : 3,
       updatedAt: Math.max(Number(lAlert.updatedAt) || 0, Number(rAlert.updatedAt) || 0)
     };
+    const presetRestoredAt = Math.max(
+      Number(l.presetRestoredAt) || 0,
+      Number(r.presetRestoredAt) || 0
+    );
+    const deletedPresetMap = {};
+    const addPresetDel = (src) => {
+      if (!src || typeof src !== 'object') return;
+      const baseTs = Number(src.storageConfigUpdatedAt) || 1;
+      if (Array.isArray(src.deletedPresetIds)) {
+        src.deletedPresetIds.forEach((id) => {
+          if (id && baseTs > presetRestoredAt && (!deletedPresetMap[id] || baseTs > deletedPresetMap[id])) {
+            deletedPresetMap[id] = baseTs;
+          }
+        });
+      }
+      if (src.deletedPresetMap && typeof src.deletedPresetMap === 'object') {
+        Object.keys(src.deletedPresetMap).forEach((id) => {
+          const ts = Number(src.deletedPresetMap[id]) || baseTs;
+          if (ts > presetRestoredAt && (!deletedPresetMap[id] || ts > deletedPresetMap[id])) {
+            deletedPresetMap[id] = ts;
+          }
+        });
+      }
+    };
+    addPresetDel(r);
+    addPresetDel(l);
+    const deletedPresetIds = Object.keys(deletedPresetMap);
+
     const olderCfg = lCfgTime >= rCfgTime ? r : l;
+    const storageOrder = (Array.isArray(newerCfg.storageOrder) && newerCfg.storageOrder.length > 0)
+      ? newerCfg.storageOrder
+      : (olderCfg.storageOrder || []);
+
     return Object.assign({}, r, l, {
       schemaVersion: 4,
       updatedAt: Date.now(),
-      storageConfigUpdatedAt: Math.max(lCfgTime, rCfgTime),
+      storageConfigUpdatedAt: Math.max(lCfgTime, rCfgTime, presetRestoredAt),
+      presetRestoredAt,
       disabledStorageIds: Array.isArray(newerCfg.disabledStorageIds) ? newerCfg.disabledStorageIds : (r.disabledStorageIds || []),
-      deletedPresetIds: Array.isArray(newerCfg.deletedPresetIds) ? newerCfg.deletedPresetIds : (r.deletedPresetIds || []),
-      storageOrder: Array.isArray(newerCfg.storageOrder) ? newerCfg.storageOrder : (olderCfg.storageOrder || []),
+      deletedPresetIds,
+      deletedPresetMap,
+      storageOrder: Array.isArray(storageOrder) ? storageOrder : [],
       deletedStorageIds,
       presetCustomIcons: Object.assign({}, olderCfg.presetCustomIcons || {}, newerCfg.presetCustomIcons || {}),
       presetCustomMeta: Object.assign({}, olderCfg.presetCustomMeta || {}, newerCfg.presetCustomMeta || {}),
