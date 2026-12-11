@@ -14,6 +14,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -29,6 +30,9 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
@@ -155,6 +159,37 @@ public class MainActivity extends Activity {
 
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
         webView.loadUrl("file:///android_asset/index.html");
+        registerModernBackDispatcher();
+    }
+
+    private void registerModernBackDispatcher() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                Method getDispatcher = Activity.class.getMethod("getOnBackInvokedDispatcher");
+                Object dispatcher = getDispatcher.invoke(this);
+                Class<?> cbInterface = Class.forName("android.window.OnBackInvokedCallback");
+                Object callback = Proxy.newProxyInstance(
+                    cbInterface.getClassLoader(),
+                    new Class<?>[]{cbInterface},
+                    new InvocationHandler() {
+                        @Override
+                        public Object invoke(Object proxy, Method method, Object[] args) {
+                            if ("onBackInvoked".equals(method.getName())) {
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        handleUnifiedBack();
+                                    }
+                                });
+                            }
+                            return null;
+                        }
+                    }
+                );
+                Method registerMethod = dispatcher.getClass().getMethod("registerOnBackInvokedCallback", int.class, cbInterface);
+                registerMethod.invoke(dispatcher, 0, callback);
+            } catch (Throwable ignored) {}
+        }
     }
 
     @Override
@@ -319,10 +354,23 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK && event.getRepeatCount() == 0) {
+            handleUnifiedBack();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
     public void onBackPressed() {
+        handleUnifiedBack();
+    }
+
+    private void handleUnifiedBack() {
         if (webView != null) {
             webView.evaluateJavascript(
-                "(function(){var c=document.getElementById('clockModal');if(c&&c.classList.contains('open')){window.TimeTraceApp.closeClockPicker();return 'closed';}var m=document.getElementById('taskModal');if(m&&m.classList.contains('open')){window.TimeTraceApp.closeTaskModal();return 'closed';}var a=document.getElementById('view-add');if(a&&!a.classList.contains('hidden')){window.TimeTraceApp.switchTab('todo');return 'closed';}return window.TimeTraceApp.checkUnsavedOnExit ? window.TimeTraceApp.checkUnsavedOnExit() : 'none';})()",
+                "(function(){if(window.TimeTraceApp&&window.TimeTraceApp.handleBackGesture){return window.TimeTraceApp.handleBackGesture();}return 'none';})()",
                 new ValueCallback<String>() {
                     @Override
                     public void onReceiveValue(String value) {
@@ -333,7 +381,7 @@ public class MainActivity extends Activity {
                             String cnt = value.replace("\"", "").substring(8);
                             showUnsavedExitDialog(cnt);
                         } else {
-                            MainActivity.super.onBackPressed();
+                            finish();
                         }
                     }
                 }

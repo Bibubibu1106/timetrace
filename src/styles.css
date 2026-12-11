@@ -952,6 +952,14 @@ body.kb-open .bottom-dock {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px;
   flex-wrap: nowrap;
 }
+.sheet-grab-bar {
+  width: 40px;
+  height: 4.5px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.38);
+  margin: -6px auto 10px;
+  cursor: pointer;
+}
 .modal-head-hint {
   font-size: 12px; color: var(--text-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;

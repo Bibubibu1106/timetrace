@@ -1656,6 +1656,170 @@
     switchTab(targetTab || 'todo');
   }
 
+  function handleBackGesture() {
+    // 1. 优先关闭钟表时间选择器弹窗
+    if ($('clockModal') && $('clockModal').classList.contains('open')) {
+      closeClockPicker();
+      return 'closed';
+    }
+    // 2. 关闭事项详情编辑弹窗
+    if ($('taskModal') && $('taskModal').classList.contains('open')) {
+      closeTaskModal();
+      return 'closed';
+    }
+    // 3. 若处于「添加」页或「我的(设置)」页，退回上一次浏览的主视图（日程或清单）
+    if (activeTab === 'add' || activeTab === 'settings') {
+      switchTab(lastBrowseTab || 'todo');
+      return 'closed';
+    }
+    // 4. 若当前正在搜索过滤，侧滑先清空搜索词
+    if (searchQuery && searchQuery.trim()) {
+      searchQuery = '';
+      if ($('searchInput')) $('searchInput').value = '';
+      renderAll();
+      return 'closed';
+    }
+    // 5. 若日历正处于展开全月状态，侧滑可收起回紧凑周视图
+    if (activeTab === 'todo' && !calCollapsed) {
+      calCollapsed = true;
+      renderCalendar();
+      return 'closed';
+    }
+    return checkUnsavedOnExit ? checkUnsavedOnExit() : 'none';
+  }
+
+  function bindGlobalSwipeBackAndPullDismiss() {
+    // A. 屏幕左右边缘向内划动返回（兼容 Android WebView / iOS Safari / 桌面触摸）
+    let edgeActive = false;
+    let edgeStartX = 0;
+    let edgeStartY = 0;
+    let edgeDirection = 0;
+
+    document.addEventListener('touchstart', (e) => {
+      if (!e.touches || e.touches.length !== 1) {
+        edgeActive = false;
+        return;
+      }
+      const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+      if (tag === 'INPUT' || tag === 'RANGE') {
+        edgeActive = false;
+        return;
+      }
+      const t = e.touches[0];
+      const vw = window.innerWidth || document.documentElement.clientWidth || 360;
+      if (t.clientX <= 34) {
+        edgeActive = true;
+        edgeDirection = 1;
+        edgeStartX = t.clientX;
+        edgeStartY = t.clientY;
+      } else if (t.clientX >= vw - 28) {
+        edgeActive = true;
+        edgeDirection = -1;
+        edgeStartX = t.clientX;
+        edgeStartY = t.clientY;
+      } else {
+        edgeActive = false;
+      }
+    }, { passive: true });
+
+    document.addEventListener('touchend', (e) => {
+      if (!edgeActive || !e.changedTouches || !e.changedTouches.length) return;
+      const t = e.changedTouches[0];
+      const dx = (t.clientX - edgeStartX) * edgeDirection;
+      const dy = Math.abs(t.clientY - edgeStartY);
+      edgeActive = false;
+      if (dx >= 52 && dx > dy * 1.35) {
+        handleBackGesture();
+      }
+    }, { passive: true });
+
+    // B. 弹窗顶部横条点击关闭 & 向下拖拽丝滑收起弹窗
+    if ($('taskModalGrabBar')) {
+      $('taskModalGrabBar').addEventListener('click', closeTaskModal);
+    }
+    if ($('clockModalGrabBar')) {
+      $('clockModalGrabBar').addEventListener('click', closeClockPicker);
+    }
+
+    const modalConfigs = [
+      { id: 'taskModal', closeFn: closeTaskModal },
+      { id: 'clockModal', closeFn: closeClockPicker }
+    ];
+    modalConfigs.forEach(({ id, closeFn }) => {
+      const mask = $(id);
+      if (!mask) return;
+      const card = mask.querySelector('.modal-card');
+      if (!card) return;
+
+      let pullActive = false;
+      let startY = 0;
+      let startX = 0;
+      let currentDY = 0;
+
+      card.addEventListener('touchstart', (e) => {
+        if (!mask.classList.contains('open') || e.touches.length !== 1) return;
+        if (e.target.closest('#clockDial')) {
+          pullActive = false;
+          return;
+        }
+        const t = e.touches[0];
+        const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+        const isHeaderOrGrab = Boolean(
+          e.target.closest('.sheet-grab-bar') ||
+          e.target.closest('.modal-head')
+        );
+        if (!isHeaderOrGrab && (card.scrollTop > 2 || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA')) {
+          pullActive = false;
+          return;
+        }
+        pullActive = true;
+        startY = t.clientY;
+        startX = t.clientX;
+        currentDY = 0;
+        card.style.transition = 'none';
+      }, { passive: true });
+
+      card.addEventListener('touchmove', (e) => {
+        if (!pullActive || !e.touches.length) return;
+        const t = e.touches[0];
+        const dy = t.clientY - startY;
+        const dx = Math.abs(t.clientX - startX);
+        if (dy < 0 || dx > dy * 1.2) {
+          if (currentDY === 0) {
+            pullActive = false;
+            card.style.transform = '';
+            return;
+          }
+        }
+        if (dy > 6) {
+          currentDY = dy;
+          if (e.cancelable) e.preventDefault();
+          card.style.transform = `translateY(${Math.min(260, dy * 0.78)}px)`;
+        }
+      }, { passive: false });
+
+      const finishPull = () => {
+        if (!pullActive) return;
+        pullActive = false;
+        card.style.transition = 'transform 0.18s ease';
+        if (currentDY > 68) {
+          card.style.transform = '';
+          card.style.transition = '';
+          closeFn();
+        } else {
+          card.style.transform = '';
+          setTimeout(() => {
+            card.style.transition = '';
+          }, 190);
+        }
+        currentDY = 0;
+      };
+
+      card.addEventListener('touchend', finishPull, { passive: true });
+      card.addEventListener('touchcancel', finishPull, { passive: true });
+    });
+  }
+
   window.TimeTraceApp = {
     triggerSync,
     switchTab,
@@ -1666,6 +1830,7 @@
     closeClockPicker,
     openTaskModal,
     closeTaskModal,
+    handleBackGesture,
     checkUnsavedOnExit,
     renderAll,
     finishShelfLifeItem,
@@ -1678,6 +1843,7 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
+    bindGlobalSwipeBackAndPullDismiss();
     if (window.matchMedia) {
       try {
         const mq = window.matchMedia('(prefers-color-scheme: dark)');
