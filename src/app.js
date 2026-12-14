@@ -1052,21 +1052,22 @@
     bridgeEl.innerHTML = `
       <div class="glass-card shelflife-bridge-card">
         <div class="shelflife-bridge-head">
-          <span>❄️ 赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
+          <span>❄️ 赏味志 · 临期提醒 (${matched.length}件)</span>
+          <span class="shelflife-bridge-legend"><span class="legend-use-up">✓ 已用完</span><span class="legend-sep">/</span><span class="legend-discard">✕ 已丢弃</span></span>
         </div>
         <div class="shelflife-bridge-list">
           ${matched.map((m) => `
             <div class="shelflife-bridge-row">
               <div class="shelflife-row-left">
                 ${m.stickerDataUrl ? `<img class="shelflife-row-thumb" src="${m.stickerDataUrl}" alt="${esc(m.name)}" />` : ''}
-                <div style="min-width:0;">
+                <div class="shelflife-row-text">
                   <div class="shelflife-row-name">${esc(m.name)}</div>
                   <div class="shelflife-row-meta">${esc(m.locName)}${m.isOpened ? ' · 已开封' : ''} · <strong>${esc(m.statusText)}</strong></div>
                 </div>
               </div>
               <div class="shelflife-act-group">
-                <button type="button" class="shelf-act-btn use-up" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'consumed')">✓ 已用完</button>
-                <button type="button" class="shelf-act-btn discard" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'discarded')">✕ 已丢弃</button>
+                <button type="button" class="shelf-act-btn use-up" title="已用完" aria-label="已用完" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'consumed')">✓</button>
+                <button type="button" class="shelf-act-btn discard" title="已丢弃" aria-label="已丢弃" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'discarded')">✕</button>
               </div>
             </div>
           `).join('')}

@@ -1183,6 +1183,40 @@ body.kb-open .bottom-dock {
   margin-bottom: 9px;
 }
 
+.shelflife-bridge-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.shelflife-bridge-legend .legend-use-up {
+  color: #6EE7B7;
+}
+
+.shelflife-bridge-legend .legend-discard {
+  color: #FCA5A5;
+}
+
+.shelflife-bridge-legend .legend-sep {
+  color: #94A3B8;
+  opacity: 0.7;
+}
+
+[data-theme="light"] .shelflife-bridge-legend .legend-use-up {
+  color: #059669;
+}
+
+[data-theme="light"] .shelflife-bridge-legend .legend-discard {
+  color: #DC2626;
+}
+
+[data-theme="light"] .shelflife-bridge-legend .legend-sep {
+  color: #64748B;
+}
+
 .shelflife-bridge-sub {
   font-size: 11px;
   font-weight: 600;
@@ -1207,7 +1241,7 @@ body.kb-open .bottom-dock {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   padding: 9px 11px;
   border-radius: 13px;
   background: rgba(255, 255, 255, 0.12);
@@ -1226,6 +1260,13 @@ body.kb-open .bottom-dock {
   gap: 9px;
   min-width: 0;
   flex: 1;
+  overflow: hidden;
+}
+
+.shelflife-row-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .shelflife-row-thumb {
@@ -1253,6 +1294,8 @@ body.kb-open .bottom-dock {
   font-size: 11.5px;
   color: #CBD5E1;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 [data-theme="light"] .shelflife-row-meta {
@@ -1279,13 +1322,23 @@ body.kb-open .bottom-dock {
   border: 1px solid rgba(255, 255, 255, 0.24);
   background: rgba(255, 255, 255, 0.14);
   color: inherit;
+  width: 28px;
   height: 28px;
-  padding: 0 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
+  padding: 0;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
   font-weight: 700;
-  white-space: nowrap;
+  line-height: 1;
+  flex-shrink: 0;
   cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.shelf-act-btn:active {
+  transform: scale(0.9);
 }
 
 .shelf-act-btn.use-up {
@@ -3613,21 +3666,22 @@ window.TimeTraceSync = (function () {
     bridgeEl.innerHTML = `
       <div class="glass-card shelflife-bridge-card">
         <div class="shelflife-bridge-head">
-          <span>❄️ 赏味志 · 临期保鲜提醒 (${matched.length}件)</span>
+          <span>❄️ 赏味志 · 临期提醒 (${matched.length}件)</span>
+          <span class="shelflife-bridge-legend"><span class="legend-use-up">✓ 已用完</span><span class="legend-sep">/</span><span class="legend-discard">✕ 已丢弃</span></span>
         </div>
         <div class="shelflife-bridge-list">
           ${matched.map((m) => `
             <div class="shelflife-bridge-row">
               <div class="shelflife-row-left">
                 ${m.stickerDataUrl ? `<img class="shelflife-row-thumb" src="${m.stickerDataUrl}" alt="${esc(m.name)}" />` : ''}
-                <div style="min-width:0;">
+                <div class="shelflife-row-text">
                   <div class="shelflife-row-name">${esc(m.name)}</div>
                   <div class="shelflife-row-meta">${esc(m.locName)}${m.isOpened ? ' · 已开封' : ''} · <strong>${esc(m.statusText)}</strong></div>
                 </div>
               </div>
               <div class="shelflife-act-group">
-                <button type="button" class="shelf-act-btn use-up" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'consumed')">✓ 已用完</button>
-                <button type="button" class="shelf-act-btn discard" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'discarded')">✕ 已丢弃</button>
+                <button type="button" class="shelf-act-btn use-up" title="已用完" aria-label="已用完" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'consumed')">✓</button>
+                <button type="button" class="shelf-act-btn discard" title="已丢弃" aria-label="已丢弃" onclick="window.TimeTraceApp.finishShelfLifeItem('${esc(m.id)}', 'discarded')">✕</button>
               </div>
             </div>
           `).join('')}
