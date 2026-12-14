@@ -28,6 +28,7 @@
   let repeatYearDates = [pad2(initNow.getMonth() + 1) + '-' + pad2(initNow.getDate())]; // ['MM-DD']
   let pickedCatHue = 215;
   let pickedCatColor = '#3b82f6';
+  let isCatSortMode = false;
 
   function hslToHex(h, s, l) {
     s /= 100; l /= 100;
@@ -112,7 +113,82 @@
   }
 
   function activeCategories() {
-    return (store.categories || []).filter((c) => !c.deletedAt);
+    const list = (store.categories || []).filter((c) => !c.deletedAt);
+    return list
+      .map((c, idx) => ({ c, idx }))
+      .sort((a, b) => {
+        const oa = typeof a.c.sortOrder === 'number' ? a.c.sortOrder : (100000 + a.idx);
+        const ob = typeof b.c.sortOrder === 'number' ? b.c.sortOrder : (100000 + b.idx);
+        if (oa !== ob) return oa - ob;
+        return a.idx - b.idx;
+      })
+      .map((x) => x.c);
+  }
+
+  function applyCategoryOrder(orderedIds, shouldSync) {
+    const active = activeCategories();
+    const byId = new Map(active.map((c) => [c.id, c]));
+    const nowTs = Date.now();
+    const nextActive = [];
+    orderedIds.forEach((id) => {
+      const c = byId.get(id);
+      if (c) {
+        nextActive.push(c);
+        byId.delete(id);
+      }
+    });
+    byId.forEach((c) => nextActive.push(c));
+    nextActive.forEach((c, idx) => {
+      c.sortOrder = idx;
+      c.updatedAt = nowTs;
+    });
+    const deleted = (store.categories || []).filter((c) => c && c.deletedAt);
+    store.categories = nextActive.concat(deleted);
+    S.saveStore(store);
+    renderComposerCats();
+    renderFilterCats();
+    renderManageCats();
+    if (shouldSync) scheduleAutoSync();
+  }
+
+  function renderManageCats() {
+    const el = $('manageCatsList');
+    const toggleBtn = $('toggleCatSortBtn');
+    const hintEl = $('catSortHint');
+    if (!el) return;
+    const cats = activeCategories();
+    if (cats.length <= 1 && isCatSortMode) isCatSortMode = false;
+    if (toggleBtn) {
+      toggleBtn.classList.toggle('hidden', cats.length <= 1);
+      toggleBtn.classList.toggle('active', isCatSortMode);
+      toggleBtn.textContent = isCatSortMode ? '✓ 完成' : '⇅ 排序';
+    }
+    if (hintEl) {
+      hintEl.textContent = isCatSortMode
+        ? '按住 ⋮⋮ 上下拖动即可调整顺序（全页面实时同步）'
+        : '轻点标签可换色；点右上角「排序」可调整显示顺序';
+    }
+    if (isCatSortMode) {
+      el.className = 'cat-sort-list';
+      el.innerHTML = cats.map((c) => `
+        <div class="cat-sort-row" data-sort-cat="${esc(c.id)}" data-drag-cat="${esc(c.id)}">
+          <div class="cat-sort-left">
+            <span class="cat-sort-grip">⋮⋮</span>
+            <span class="cat-dot" style="background:${esc(c.color)}"></span>
+            <span class="cat-sort-name">${esc(c.name)}</span>
+          </div>
+          <span class="cat-sort-tag">拖动调序</span>
+        </div>
+      `).join('');
+    } else {
+      el.className = 'manage-cats-wrap';
+      el.innerHTML = cats.map((c) => `
+        <span class="chip" data-recolor-cat="${esc(c.id)}" title="点击将该标签圆点染成下方颜色条所选颜色">
+          <span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}
+          ${cats.length > 1 ? `<button type="button" data-del-cat="${esc(c.id)}" style="border:none;background:none;color:var(--danger);cursor:pointer;padding:0 0 0 4px;font-size:14px">×</button>` : ''}
+        </span>
+      `).join('');
+    }
   }
 
   function activeTasks() {
@@ -1398,13 +1474,7 @@
       `).join('');
     }
 
-    const cats = activeCategories();
-    $('manageCatsList').innerHTML = cats.map((c) => `
-      <span class="chip" data-recolor-cat="${esc(c.id)}" title="点击将该标签圆点染成下方颜色条所选颜色">
-        <span class="cat-dot" style="background:${esc(c.color)}"></span>${esc(c.name)}
-        ${cats.length > 1 ? `<button type="button" data-del-cat="${esc(c.id)}" style="border:none;background:none;color:var(--danger);cursor:pointer;padding:0 0 0 4px;font-size:14px">×</button>` : ''}
-      </span>
-    `).join('');
+    renderManageCats();
 
     if ($('catHueSlider')) $('catHueSlider').value = String(pickedCatHue);
     if ($('catColorPreviewDot')) $('catColorPreviewDot').style.background = pickedCatColor;
@@ -2957,11 +3027,99 @@
       });
     }
 
+    if ($('toggleCatSortBtn')) {
+      $('toggleCatSortBtn').addEventListener('click', () => {
+        isCatSortMode = !isCatSortMode;
+        renderManageCats();
+      });
+    }
+    if ($('manageCatsList')) {
+      (function setupCatOrderDrag() {
+        const listEl = $('manageCatsList');
+        let dragCatId = '';
+        let dragging = false;
+        let changed = false;
+
+        function onStart(target) {
+          if (!isCatSortMode) return;
+          const handle = target.closest('[data-drag-cat]');
+          if (!handle) return;
+          dragCatId = handle.dataset.dragCat || '';
+          if (!dragCatId) return;
+          dragging = true;
+          changed = false;
+          const row = listEl.querySelector(`[data-sort-cat="${dragCatId}"]`);
+          if (row) row.classList.add('dragging');
+        }
+
+        function onMove(clientY, ev) {
+          if (!dragging || !dragCatId || !isCatSortMode) return;
+          if (ev && ev.cancelable) ev.preventDefault();
+          const rows = Array.from(listEl.querySelectorAll('.cat-sort-row'));
+          if (rows.length < 2) return;
+          const ids = rows.map((r) => r.dataset.sortCat);
+          const curIdx = ids.indexOf(dragCatId);
+          if (curIdx < 0) return;
+
+          let targetIdx = curIdx;
+          if (curIdx > 0) {
+            const prevRect = rows[curIdx - 1].getBoundingClientRect();
+            if (clientY < prevRect.top + prevRect.height / 2) {
+              targetIdx = curIdx - 1;
+            }
+          }
+          if (targetIdx === curIdx && curIdx < rows.length - 1) {
+            const nextRect = rows[curIdx + 1].getBoundingClientRect();
+            if (clientY > nextRect.top + nextRect.height / 2) {
+              targetIdx = curIdx + 1;
+            }
+          }
+          if (targetIdx !== curIdx) {
+            ids.splice(curIdx, 1);
+            ids.splice(targetIdx, 0, dragCatId);
+            changed = true;
+            applyCategoryOrder(ids, false);
+            const activeRow = listEl.querySelector(`[data-sort-cat="${dragCatId}"]`);
+            if (activeRow) activeRow.classList.add('dragging');
+          }
+        }
+
+        function onEnd() {
+          if (!dragging) return;
+          dragging = false;
+          dragCatId = '';
+          listEl.querySelectorAll('.cat-sort-row.dragging').forEach((el) => el.classList.remove('dragging'));
+          if (changed) {
+            scheduleAutoSync();
+            showToast('已同步更新分类标签顺序');
+          }
+        }
+
+        listEl.addEventListener('touchstart', (e) => {
+          if (e.touches.length === 1) onStart(e.target);
+        }, { passive: true });
+        listEl.addEventListener('touchmove', (e) => {
+          if (e.touches.length === 1) onMove(e.touches[0].clientY, e);
+        }, { passive: false });
+        listEl.addEventListener('touchend', onEnd);
+        listEl.addEventListener('touchcancel', onEnd);
+
+        listEl.addEventListener('mousedown', (e) => {
+          if (e.button === 0) onStart(e.target);
+        });
+        window.addEventListener('mousemove', (e) => {
+          if (dragging) onMove(e.clientY, e);
+        });
+        window.addEventListener('mouseup', onEnd);
+      })();
+    }
+
     $('addCatBtn').addEventListener('click', () => {
       const name = $('newCatInput').value.trim();
       if (!name) return;
       const color = pickedCatColor || hslToHex(pickedCatHue, 78, 52);
-      store.categories.push({ id: S.uid('cat'), name, color, updatedAt: Date.now(), deletedAt: null });
+      const maxOrder = activeCategories().reduce((m, c, idx) => Math.max(m, typeof c.sortOrder === 'number' ? c.sortOrder : idx), -1);
+      store.categories.push({ id: S.uid('cat'), name, color, sortOrder: maxOrder + 1, updatedAt: Date.now(), deletedAt: null });
       pickedCatHue = (pickedCatHue + 48) % 360;
       pickedCatColor = hslToHex(pickedCatHue, 78, 52);
       $('newCatInput').value = '';

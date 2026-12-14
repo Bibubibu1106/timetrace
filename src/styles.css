@@ -1346,3 +1346,79 @@ body.kb-open .bottom-dock {
   background: #FEE2E2;
   color: #991B1B;
 }
+
+/* ==================== 分类标签排序模式 ==================== */
+.manage-cats-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.cat-sort-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.cat-sort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--glass-bg);
+  border: 1px solid var(--divider);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.cat-sort-row.dragging {
+  cursor: grabbing;
+  background: var(--chip-active-bg);
+  border-color: var(--chip-active-border);
+  box-shadow: 0 8px 20px rgba(99, 66, 245, 0.24);
+  transform: scale(1.015);
+}
+
+.cat-sort-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cat-sort-grip {
+  font-size: 13px;
+  color: var(--text-muted);
+  letter-spacing: -1px;
+  flex-shrink: 0;
+}
+
+.cat-sort-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cat-sort-tag {
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.link-mini-btn.active {
+  background: var(--chip-active-bg);
+  border-color: var(--chip-active-border);
+  color: var(--chip-active-ink);
+}

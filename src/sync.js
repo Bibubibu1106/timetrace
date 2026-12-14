@@ -28,11 +28,20 @@ window.TimeTraceSync = (function () {
   function mergeStores(localStore, remoteStore) {
     const cleanLocal = (localStore.tasks || []).filter((t) => !isPresetTask(t));
     const cleanRemote = (remoteStore.tasks || []).filter((t) => !isPresetTask(t));
+    const mergedCats = mergeById(localStore.categories, remoteStore.categories)
+      .map((c, idx) => ({ c, idx }))
+      .sort((a, b) => {
+        const oa = typeof a.c.sortOrder === 'number' ? a.c.sortOrder : (100000 + a.idx);
+        const ob = typeof b.c.sortOrder === 'number' ? b.c.sortOrder : (100000 + b.idx);
+        if (oa !== ob) return oa - ob;
+        return a.idx - b.idx;
+      })
+      .map((x) => x.c);
     return {
       schemaVersion: 1,
       updatedAt: Date.now(),
       tasks: mergeById(cleanLocal, cleanRemote),
-      categories: mergeById(localStore.categories, remoteStore.categories)
+      categories: mergedCats
     };
   }
 

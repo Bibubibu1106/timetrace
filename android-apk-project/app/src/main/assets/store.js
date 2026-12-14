@@ -8,10 +8,10 @@ window.TimeTraceStore = (function () {
   function defaultCategories() {
     const t = 1700000000002;
     return [
-      { id: 'cat_work', name: '工作', color: '#3b82f6', updatedAt: t, deletedAt: null },
-      { id: 'cat_life', name: '生活', color: '#10b981', updatedAt: t, deletedAt: null },
-      { id: 'cat_shop', name: '购物', color: '#f59e0b', updatedAt: t, deletedAt: null },
-      { id: 'cat_idea', name: '灵感', color: '#ec4899', updatedAt: t, deletedAt: null }
+      { id: 'cat_work', name: '工作', color: '#3b82f6', sortOrder: 0, updatedAt: t, deletedAt: null },
+      { id: 'cat_life', name: '生活', color: '#10b981', sortOrder: 1, updatedAt: t, deletedAt: null },
+      { id: 'cat_shop', name: '购物', color: '#f59e0b', sortOrder: 2, updatedAt: t, deletedAt: null },
+      { id: 'cat_idea', name: '灵感', color: '#ec4899', sortOrder: 3, updatedAt: t, deletedAt: null }
     ];
   }
 

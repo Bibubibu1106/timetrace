@@ -190,8 +190,12 @@
         </div>
 
         <div class="glass-card setting-panel">
-          <h2 class="panel-title" style="margin-bottom:10px">分类标签管理</h2>
-          <div id="manageCatsList" style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:12px"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+            <h2 class="panel-title" style="margin:0">分类标签管理</h2>
+            <button id="toggleCatSortBtn" type="button" class="link-mini-btn">⇅ 排序</button>
+          </div>
+          <div id="manageCatsList" class="manage-cats-wrap"></div>
+          <div id="catSortHint" class="field-label" style="margin-bottom:10px;font-size:11.5px;opacity:0.82">轻点标签可换色；点右上角「排序」可调整显示顺序</div>
           <div class="color-slider-wrap">
             <span id="catColorPreviewDot" class="color-preview-dot" style="background:#3b82f6"></span>
             <input id="catHueSlider" type="range" min="0" max="360" value="215" class="hue-slider" aria-label="滑动选择标签颜色" />
