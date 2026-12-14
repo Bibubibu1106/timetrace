@@ -3399,7 +3399,7 @@ window.TimeTraceSync = (function () {
         ? ('待办 ' + todayOpen.length + '/' + totalCount)
         : (totalCount > 0 ? ('已完成 ' + todayDoneCount + '/' + totalCount) : '今日已清');
 
-      const items = todayOpen.slice(0, 6).map((t) => {
+      const items = todayOpen.slice(0, 30).map((t) => {
         const isOver = !!(t.dueDate && t.dueDate < dKey);
         const cat = getCat(t.categoryId);
         const shortDue = t.dueDate

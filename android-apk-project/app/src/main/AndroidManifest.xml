@@ -32,6 +32,19 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".WidgetActionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity="com.zhanshiqing.timetrace.widget_action"
+            android:theme="@android:style/Theme.NoDisplay" />
+
+        <service
+            android:name=".TimeTraceWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
         <receiver
             android:name=".TimeTraceWidgetProvider"
             android:exported="true"
