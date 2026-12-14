@@ -3036,68 +3036,112 @@
     if ($('manageCatsList')) {
       (function setupCatOrderDrag() {
         const listEl = $('manageCatsList');
-        let dragCatId = '';
+        let dragEl = null;
+        let rows = [];
+        let startY = 0;
+        let step = 46;
+        let startIdx = -1;
+        let curIdx = -1;
         let dragging = false;
-        let changed = false;
+        let settling = false;
 
-        function onStart(target) {
-          if (!isCatSortMode) return;
+        function onStart(clientY, target) {
+          if (!isCatSortMode || settling) return;
           const handle = target.closest('[data-drag-cat]');
           if (!handle) return;
-          dragCatId = handle.dataset.dragCat || '';
-          if (!dragCatId) return;
+          rows = Array.from(listEl.querySelectorAll('.cat-sort-row'));
+          if (rows.length < 2) return;
+          startIdx = rows.indexOf(handle);
+          if (startIdx < 0) return;
+
+          dragEl = handle;
+          curIdx = startIdx;
+          startY = clientY;
           dragging = true;
-          changed = false;
-          const row = listEl.querySelector(`[data-sort-cat="${dragCatId}"]`);
-          if (row) row.classList.add('dragging');
+
+          const r0 = rows[0].getBoundingClientRect();
+          const r1 = rows[1].getBoundingClientRect();
+          step = Math.max(32, r1.top - r0.top);
+
+          rows.forEach((r) => { r.style.transform = ''; });
+          dragEl.classList.add('dragging');
+          dragEl.style.transform = 'translate3d(0, 0, 0) scale(1.025)';
+          if (navigator.vibrate) { try { navigator.vibrate(10); } catch (_) {} }
         }
 
         function onMove(clientY, ev) {
-          if (!dragging || !dragCatId || !isCatSortMode) return;
+          if (!dragging || !dragEl || !isCatSortMode) return;
           if (ev && ev.cancelable) ev.preventDefault();
-          const rows = Array.from(listEl.querySelectorAll('.cat-sort-row'));
-          if (rows.length < 2) return;
-          const ids = rows.map((r) => r.dataset.sortCat);
-          const curIdx = ids.indexOf(dragCatId);
-          if (curIdx < 0) return;
 
-          let targetIdx = curIdx;
-          if (curIdx > 0) {
-            const prevRect = rows[curIdx - 1].getBoundingClientRect();
-            if (clientY < prevRect.top + prevRect.height / 2) {
-              targetIdx = curIdx - 1;
+          const rawDy = clientY - startY;
+          const minDy = -startIdx * step - 8;
+          const maxDy = (rows.length - 1 - startIdx) * step + 8;
+          const dy = Math.max(minDy, Math.min(maxDy, rawDy));
+          dragEl.style.transform = `translate3d(0, ${dy.toFixed(1)}px, 0) scale(1.025)`;
+
+          const nextIdx = Math.max(0, Math.min(rows.length - 1, startIdx + Math.round(dy / step)));
+          if (nextIdx !== curIdx) {
+            curIdx = nextIdx;
+            for (let i = 0; i < rows.length; i++) {
+              if (i === startIdx) continue;
+              let shift = 0;
+              if (startIdx < curIdx && i > startIdx && i <= curIdx) {
+                shift = -step;
+              } else if (startIdx > curIdx && i >= curIdx && i < startIdx) {
+                shift = step;
+              }
+              rows[i].style.transform = shift ? `translate3d(0, ${shift}px, 0)` : '';
             }
-          }
-          if (targetIdx === curIdx && curIdx < rows.length - 1) {
-            const nextRect = rows[curIdx + 1].getBoundingClientRect();
-            if (clientY > nextRect.top + nextRect.height / 2) {
-              targetIdx = curIdx + 1;
-            }
-          }
-          if (targetIdx !== curIdx) {
-            ids.splice(curIdx, 1);
-            ids.splice(targetIdx, 0, dragCatId);
-            changed = true;
-            applyCategoryOrder(ids, false);
-            const activeRow = listEl.querySelector(`[data-sort-cat="${dragCatId}"]`);
-            if (activeRow) activeRow.classList.add('dragging');
+            if (navigator.vibrate) { try { navigator.vibrate(6); } catch (_) {} }
           }
         }
 
         function onEnd() {
-          if (!dragging) return;
+          if (!dragging || !dragEl) return;
           dragging = false;
-          dragCatId = '';
-          listEl.querySelectorAll('.cat-sort-row.dragging').forEach((el) => el.classList.remove('dragging'));
-          if (changed) {
-            scheduleAutoSync();
-            showToast('已同步更新分类标签顺序');
+          const movedEl = dragEl;
+          const allRows = rows.slice();
+          const from = startIdx;
+          const to = curIdx;
+          dragEl = null;
+          rows = [];
+
+          if (from < 0 || to < 0 || from === to) {
+            movedEl.classList.remove('dragging');
+            movedEl.classList.add('settling');
+            movedEl.style.transform = 'translate3d(0, 0, 0) scale(1)';
+            setTimeout(() => {
+              allRows.forEach((r) => {
+                r.classList.remove('settling');
+                r.style.transform = '';
+              });
+            }, 160);
+            return;
           }
+
+          settling = true;
+          const settleY = (to - from) * step;
+          movedEl.classList.remove('dragging');
+          movedEl.classList.add('settling');
+          movedEl.style.transform = `translate3d(0, ${settleY}px, 0) scale(1)`;
+
+          const ids = allRows.map((r) => r.dataset.sortCat);
+          const movedId = ids.splice(from, 1)[0];
+          ids.splice(to, 0, movedId);
+
+          setTimeout(() => {
+            settling = false;
+            applyCategoryOrder(ids, true);
+            showToast('已同步更新分类标签顺序');
+          }, 155);
         }
 
         listEl.addEventListener('touchstart', (e) => {
-          if (e.touches.length === 1) onStart(e.target);
-        }, { passive: true });
+          if (e.touches.length === 1 && isCatSortMode && e.target.closest('[data-drag-cat]')) {
+            if (e.cancelable) e.preventDefault();
+            onStart(e.touches[0].clientY, e.target);
+          }
+        }, { passive: false });
         listEl.addEventListener('touchmove', (e) => {
           if (e.touches.length === 1) onMove(e.touches[0].clientY, e);
         }, { passive: false });
@@ -3105,7 +3149,7 @@
         listEl.addEventListener('touchcancel', onEnd);
 
         listEl.addEventListener('mousedown', (e) => {
-          if (e.button === 0) onStart(e.target);
+          if (e.button === 0) onStart(e.clientY, e.target);
         });
         window.addEventListener('mousemove', (e) => {
           if (dragging) onMove(e.clientY, e);
