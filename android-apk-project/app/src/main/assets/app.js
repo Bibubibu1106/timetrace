@@ -80,12 +80,14 @@
       }
       el.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 5000);
+      const waitMs = (opts && opts.duration) ? opts.duration : 5500;
+      toastTimer = setTimeout(() => el.classList.remove('show'), waitMs);
     } else {
       el.textContent = msg;
       el.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      const isLongOrErr = String(msg || '').length > 20 || /失败|异常|错误/.test(String(msg || ''));
+      toastTimer = setTimeout(() => el.classList.remove('show'), isLongOrErr ? 6000 : 2400);
     }
   }
 
@@ -1429,11 +1431,16 @@
       try { $('pairCodeInput').value = Sync.encodePairCode(cfg); } catch (e) {}
     }
     if ($('lastSyncText')) {
-      if (cfg.lastSyncAt) {
+      if (cfg.lastSyncError) {
+        $('lastSyncText').style.color = 'var(--danger)';
+        $('lastSyncText').textContent = '⚠ ' + cfg.lastSyncError;
+      } else if (cfg.lastSyncAt) {
+        $('lastSyncText').style.color = 'var(--primary)';
         const dt = new Date(cfg.lastSyncAt);
         const mdHms = pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()) + ' ' + pad2(dt.getHours()) + ':' + pad2(dt.getMinutes()) + ':' + pad2(dt.getSeconds());
         $('lastSyncText').textContent = '✓ ' + mdHms;
       } else {
+        $('lastSyncText').style.color = 'var(--primary)';
         $('lastSyncText').textContent = isBound ? '待同步' : '尚未云同步';
       }
     }
@@ -1516,13 +1523,24 @@
       store = merged;
       S.saveStore(store);
       cfg.lastSyncAt = Date.now();
+      cfg.lastSyncError = '';
       S.saveConfig(cfg);
       updateSyncBadge('ok', '已同步');
       renderAll();
       if (!silent) showToast('多端数据同步成功');
     } catch (err) {
+      const errMsg = (err && err.message) ? err.message : '同步失败';
+      cfg.lastSyncError = errMsg;
+      S.saveConfig(cfg);
       updateSyncBadge('err', '同步异常');
-      if (!silent) showToast(err.message || '同步失败');
+      renderSettings();
+      if (!silent) {
+        showToast(errMsg, '复制', () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(errMsg).then(() => showToast('已复制错误详情')).catch(() => {});
+          }
+        }, { duration: 7500 });
+      }
     } finally {
       isSyncing = false;
     }

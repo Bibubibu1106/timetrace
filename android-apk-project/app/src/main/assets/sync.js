@@ -229,20 +229,54 @@ window.TimeTraceSync = (function () {
     return false;
   }
 
+  function getUtf8KB(str) {
+    if (!str) return '0.0KB';
+    try {
+      return (new Blob([str]).size / 1024).toFixed(1) + 'KB';
+    } catch (e) {
+      return (String(str).length / 1024).toFixed(1) + 'KB';
+    }
+  }
+
+  async function formatGiteeHttpError(res, payloadStr) {
+    let msg = '';
+    try {
+      const raw = await res.text();
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          const m = parsed.message || parsed.error_description || parsed.error || parsed.messages || '';
+          if (Array.isArray(m)) msg = m.join('; ');
+          else if (m && typeof m === 'object') msg = JSON.stringify(m);
+          else msg = String(m || raw);
+        } catch (_) {
+          msg = raw.replace(/\s+/g, ' ').trim();
+        }
+      }
+    } catch (_) {}
+    if (msg.length > 160) msg = msg.slice(0, 160) + '...';
+    const sizePart = payloadStr ? ' · 数据 ' + getUtf8KB(payloadStr) : '';
+    return res.status + (msg ? ': ' + msg : ' 无详情') + sizePart;
+  }
+
   async function createGiteeVault(token, initialStore) {
     const cleanToken = (token || '').trim();
     if (!cleanToken) throw new Error('请先填写 Gitee 私人令牌');
+    const initContent = JSON.stringify(initialStore, null, 2);
     const res = await fetch(GITEE_GISTS_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json;charset=UTF-8' },
       body: JSON.stringify({
         access_token: cleanToken,
-        description: 'TimeTrace Todo 多端加密同步库 (请勿手动删除)',
+        description: 'TimeTrace与赏味志云同步库',
         public: false,
-        files: { [GIST_FILENAME]: { content: JSON.stringify(initialStore, null, 2) } }
+        files: { [GIST_FILENAME]: { content: initContent } }
       })
     });
-    if (!res.ok) throw new Error('创建云端同步库失败 (' + res.status + ')，请检查令牌是否勾选 gists 权限');
+    if (!res.ok) {
+      const errDetail = await formatGiteeHttpError(res, initContent);
+      throw new Error('创建云端同步库失败 (' + errDetail + ')');
+    }
     const data = await res.json();
     return data.id;
   }
@@ -254,7 +288,10 @@ window.TimeTraceSync = (function () {
 
     const getUrl = GITEE_GISTS_API + '/' + encodeURIComponent(gistId) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now();
     const getRes = await fetch(getUrl);
-    if (!getRes.ok) throw new Error('读取云端失败 (' + getRes.status + ')');
+    if (!getRes.ok) {
+      const getErrDetail = await formatGiteeHttpError(getRes, '');
+      throw new Error('读取云端失败 (' + getErrDetail + ')');
+    }
     const gistObj = await getRes.json();
     let remoteStore = { tasks: [], categories: [] };
     if (gistObj.files && gistObj.files[GIST_FILENAME] && gistObj.files[GIST_FILENAME].content) {
@@ -268,15 +305,19 @@ window.TimeTraceSync = (function () {
       c: mergeById(remoteStore.categories, remoteStore.categories)
     });
     if (cmpA !== cmpB || !(gistObj.files && gistObj.files[GIST_FILENAME])) {
+      const mergedContent = JSON.stringify(merged);
       const patchRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(gistId), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json;charset=UTF-8' },
         body: JSON.stringify({
           access_token: token,
-          files: { [GIST_FILENAME]: { content: JSON.stringify(merged) } }
+          files: { [GIST_FILENAME]: { content: mergedContent } }
         })
       });
-      if (!patchRes.ok) throw new Error('回写云端失败 (' + patchRes.status + ')');
+      if (!patchRes.ok) {
+        const patchErrDetail = await formatGiteeHttpError(patchRes, mergedContent);
+        throw new Error('回写云端失败 (' + patchErrDetail + ')');
+      }
     }
     syncShelfLifeFromGitee(token, gistId, gistObj);
     return merged;

@@ -1046,17 +1046,17 @@ body.kb-open .bottom-dock {
 .toast {
   position: fixed; top: calc(var(--safe-top) + 18px); left: 50%;
   transform: translate(-50%, -16px); opacity: 0; pointer-events: none; z-index: 120;
-  padding: 8px 13px; border-radius: 999px; font-size: 12.5px; font-weight: 550;
+  padding: 9px 14px; border-radius: 18px; font-size: 12.5px; font-weight: 550; line-height: 1.4;
   background: var(--glass-strong); color: var(--text-main);
   border: 1px solid var(--glass-border); box-shadow: 0 8px 24px rgba(0,0,0,0.16);
-  transition: all 0.22s ease; white-space: nowrap;
+  transition: all 0.22s ease; white-space: normal; word-break: break-word;
   display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px);
   overflow: hidden;
 }
 .toast > span {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .toast-act-btn {
@@ -2451,20 +2451,54 @@ window.TimeTraceSync = (function () {
     return false;
   }
 
+  function getUtf8KB(str) {
+    if (!str) return '0.0KB';
+    try {
+      return (new Blob([str]).size / 1024).toFixed(1) + 'KB';
+    } catch (e) {
+      return (String(str).length / 1024).toFixed(1) + 'KB';
+    }
+  }
+
+  async function formatGiteeHttpError(res, payloadStr) {
+    let msg = '';
+    try {
+      const raw = await res.text();
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw);
+          const m = parsed.message || parsed.error_description || parsed.error || parsed.messages || '';
+          if (Array.isArray(m)) msg = m.join('; ');
+          else if (m && typeof m === 'object') msg = JSON.stringify(m);
+          else msg = String(m || raw);
+        } catch (_) {
+          msg = raw.replace(/\s+/g, ' ').trim();
+        }
+      }
+    } catch (_) {}
+    if (msg.length > 160) msg = msg.slice(0, 160) + '...';
+    const sizePart = payloadStr ? ' · 数据 ' + getUtf8KB(payloadStr) : '';
+    return res.status + (msg ? ': ' + msg : ' 无详情') + sizePart;
+  }
+
   async function createGiteeVault(token, initialStore) {
     const cleanToken = (token || '').trim();
     if (!cleanToken) throw new Error('请先填写 Gitee 私人令牌');
+    const initContent = JSON.stringify(initialStore, null, 2);
     const res = await fetch(GITEE_GISTS_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json;charset=UTF-8' },
       body: JSON.stringify({
         access_token: cleanToken,
-        description: 'TimeTrace Todo 多端加密同步库 (请勿手动删除)',
+        description: 'TimeTrace与赏味志云同步库',
         public: false,
-        files: { [GIST_FILENAME]: { content: JSON.stringify(initialStore, null, 2) } }
+        files: { [GIST_FILENAME]: { content: initContent } }
       })
     });
-    if (!res.ok) throw new Error('创建云端同步库失败 (' + res.status + ')，请检查令牌是否勾选 gists 权限');
+    if (!res.ok) {
+      const errDetail = await formatGiteeHttpError(res, initContent);
+      throw new Error('创建云端同步库失败 (' + errDetail + ')');
+    }
     const data = await res.json();
     return data.id;
   }
@@ -2476,7 +2510,10 @@ window.TimeTraceSync = (function () {
 
     const getUrl = GITEE_GISTS_API + '/' + encodeURIComponent(gistId) + '?access_token=' + encodeURIComponent(token) + '&_t=' + Date.now();
     const getRes = await fetch(getUrl);
-    if (!getRes.ok) throw new Error('读取云端失败 (' + getRes.status + ')');
+    if (!getRes.ok) {
+      const getErrDetail = await formatGiteeHttpError(getRes, '');
+      throw new Error('读取云端失败 (' + getErrDetail + ')');
+    }
     const gistObj = await getRes.json();
     let remoteStore = { tasks: [], categories: [] };
     if (gistObj.files && gistObj.files[GIST_FILENAME] && gistObj.files[GIST_FILENAME].content) {
@@ -2490,15 +2527,19 @@ window.TimeTraceSync = (function () {
       c: mergeById(remoteStore.categories, remoteStore.categories)
     });
     if (cmpA !== cmpB || !(gistObj.files && gistObj.files[GIST_FILENAME])) {
+      const mergedContent = JSON.stringify(merged);
       const patchRes = await fetch(GITEE_GISTS_API + '/' + encodeURIComponent(gistId), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json;charset=UTF-8' },
         body: JSON.stringify({
           access_token: token,
-          files: { [GIST_FILENAME]: { content: JSON.stringify(merged) } }
+          files: { [GIST_FILENAME]: { content: mergedContent } }
         })
       });
-      if (!patchRes.ok) throw new Error('回写云端失败 (' + patchRes.status + ')');
+      if (!patchRes.ok) {
+        const patchErrDetail = await formatGiteeHttpError(patchRes, mergedContent);
+        throw new Error('回写云端失败 (' + patchErrDetail + ')');
+      }
     }
     syncShelfLifeFromGitee(token, gistId, gistObj);
     return merged;
@@ -2792,12 +2833,14 @@ window.TimeTraceSync = (function () {
       }
       el.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 5000);
+      const waitMs = (opts && opts.duration) ? opts.duration : 5500;
+      toastTimer = setTimeout(() => el.classList.remove('show'), waitMs);
     } else {
       el.textContent = msg;
       el.classList.add('show');
       if (toastTimer) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+      const isLongOrErr = String(msg || '').length > 20 || /失败|异常|错误/.test(String(msg || ''));
+      toastTimer = setTimeout(() => el.classList.remove('show'), isLongOrErr ? 6000 : 2400);
     }
   }
 
@@ -4141,11 +4184,16 @@ window.TimeTraceSync = (function () {
       try { $('pairCodeInput').value = Sync.encodePairCode(cfg); } catch (e) {}
     }
     if ($('lastSyncText')) {
-      if (cfg.lastSyncAt) {
+      if (cfg.lastSyncError) {
+        $('lastSyncText').style.color = 'var(--danger)';
+        $('lastSyncText').textContent = '⚠ ' + cfg.lastSyncError;
+      } else if (cfg.lastSyncAt) {
+        $('lastSyncText').style.color = 'var(--primary)';
         const dt = new Date(cfg.lastSyncAt);
         const mdHms = pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()) + ' ' + pad2(dt.getHours()) + ':' + pad2(dt.getMinutes()) + ':' + pad2(dt.getSeconds());
         $('lastSyncText').textContent = '✓ ' + mdHms;
       } else {
+        $('lastSyncText').style.color = 'var(--primary)';
         $('lastSyncText').textContent = isBound ? '待同步' : '尚未云同步';
       }
     }
@@ -4228,13 +4276,24 @@ window.TimeTraceSync = (function () {
       store = merged;
       S.saveStore(store);
       cfg.lastSyncAt = Date.now();
+      cfg.lastSyncError = '';
       S.saveConfig(cfg);
       updateSyncBadge('ok', '已同步');
       renderAll();
       if (!silent) showToast('多端数据同步成功');
     } catch (err) {
+      const errMsg = (err && err.message) ? err.message : '同步失败';
+      cfg.lastSyncError = errMsg;
+      S.saveConfig(cfg);
       updateSyncBadge('err', '同步异常');
-      if (!silent) showToast(err.message || '同步失败');
+      renderSettings();
+      if (!silent) {
+        showToast(errMsg, '复制', () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(errMsg).then(() => showToast('已复制错误详情')).catch(() => {});
+          }
+        }, { duration: 7500 });
+      }
     } finally {
       isSyncing = false;
     }
